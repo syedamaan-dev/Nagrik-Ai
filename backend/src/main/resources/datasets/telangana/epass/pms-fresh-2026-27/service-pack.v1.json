@@ -1,0 +1,395 @@
+{
+  "journeyKey": "telangana-epass-pms-fresh-2026-27",
+  "version": "1.0.0",
+  "title": "Telangana ePASS — Post-Matric Scholarship (Fresh, 2026–27)",
+  "syntheticFixture": false,
+  "fixtureNotice": "Source-grounded readiness pack built from directly retrieved official telanganaepass.cgg.gov.in pages (2026-12-21). Unretrieved pages (WhoareEligible.do, CoursesOffered.do, CollegesEligible.do, ReasonsForRejection.do, TimeLine.do returned HTTP 404) are marked UNKNOWN and contained for human verification. NAGRIK does NOT issue official eligibility decisions or submit applications.",
+  "jurisdiction": "STATE_TELANGANA",
+  "department": "Telangana Welfare Departments (Centre for Good Governance — ePASS Portal)",
+  "academicYear": "2026-27",
+  "journeyType": "FRESH",
+  "publicationStatus": "PUBLISHED",
+  "effectiveFrom": "2026-04-01",
+  "effectiveTo": "2027-03-31",
+  "lastVerifiedAt": "2026-12-21",
+  "sources": [
+    {
+      "sourceId": "SRC-TG-EPASS-FRESH-202627",
+      "title": "::ePASS::Fresh Registration 2026-27 Pre-Requisites::",
+      "url": "https://telanganaepass.cgg.gov.in/FreshRegistration202627.do",
+      "sectionRef": "Pre-Requisites & Mandatory Documents (2026-27)",
+      "excerpt": "PRE-REQUISITS FOR PMS -FRESH REGISTRATION PROCESS FOR THE ACADEMIC YEAR 2026-27 (Items 1-11) and Mandatory Documents to be Scanned and Uploaded for FRESH Registration Process for the Academic year 2026-27.",
+      "verifiedAt": "2026-12-21"
+    },
+    {
+      "sourceId": "SRC-TG-EPASS-LINKS",
+      "title": "Telangana ePASS Online Links & Post Matric Services",
+      "url": "https://telanganaepass.cgg.gov.in/epassonlinelinks.jsp",
+      "sectionRef": "3.Postmatric Scholarships For Fresh Registration(2026-27)",
+      "excerpt": "Last Date For Fresh and Renewal Registrations is 31-03-2027. Note: Steps for registration of SC students: STEP 1: The name in Aadhar and SSC certificate should be matched or else need to update name in meeseva(aadhar). STEP 2: Applicant need to give Biometric Authentication at Nearest Meeseva.",
+      "verifiedAt": "2026-12-21"
+    },
+    {
+      "sourceId": "SRC-TG-EPASS-ELIGIBILITY",
+      "title": "Who are Eligible (HTTP 404 — unretrieved)",
+      "url": "https://telanganaepass.cgg.gov.in/WhoareEligible.do",
+      "sectionRef": "UNRETRIEVED",
+      "excerpt": "Returned HTTP 404 on 2026-12-21; 2026-27 income thresholds and detailed eligibility criteria remain UNCONFIRMED.",
+      "verifiedAt": "2026-12-21"
+    },
+    {
+      "sourceId": "SRC-TG-EPASS-REJECTIONS",
+      "title": "Reasons for Rejection (HTTP 404 — unretrieved)",
+      "url": "https://telanganaepass.cgg.gov.in/ReasonsForRejection.do",
+      "sectionRef": "UNRETRIEVED",
+      "excerpt": "Returned HTTP 404 on 2026-12-21; official rejection reasons remain UNKNOWN.",
+      "verifiedAt": "2026-12-21"
+    }
+  ],
+  "facts": [
+    {
+      "factKey": "ssc_details_ready",
+      "label": "SSC Hall Ticket, Year & Pass Type Ready",
+      "valueType": "ENUM",
+      "critical": true,
+      "allowedValues": ["READY", "MISSING"],
+      "sourceReference": "FreshRegistration202627.do §1",
+      "clarificationQuestion": "Do you have your S.S.C. hall ticket number, year of pass, and pass type (Regular/Supple/CBSE etc.) ready to access the form? (Do NOT share the actual number here.)",
+      "impactExplanation": "Required by ePASS to access the Fresh Registration application.",
+      "dependsOnFacts": [],
+      "applicableWhen": {},
+      "sourceId": "SRC-TG-EPASS-FRESH-202627"
+    },
+    {
+      "factKey": "aadhaar_status",
+      "label": "Student Aadhaar Status (No Number Collected)",
+      "valueType": "ENUM",
+      "critical": true,
+      "allowedValues": ["HAS_AADHAAR", "ENROLLED_EID", "NO_AADHAAR"],
+      "sourceReference": "FreshRegistration202627.do §2",
+      "clarificationQuestion": "Do you have an Aadhaar card, only an Enrolment ID (EID), or no Aadhaar yet? (Do NOT enter your Aadhaar number.)",
+      "impactExplanation": "Applicants without Aadhaar must enrol at an Aadhaar Enrollment Centre; EID holders must verify Aadhaar status via UIDAI.",
+      "dependsOnFacts": [],
+      "applicableWhen": {},
+      "sourceId": "SRC-TG-EPASS-FRESH-202627"
+    },
+    {
+      "factKey": "applicant_category",
+      "label": "Applicant Welfare Category",
+      "valueType": "ENUM",
+      "critical": true,
+      "allowedValues": ["SC", "ST", "BC", "EBC", "MINORITY", "DISABLED_WELFARE"],
+      "sourceReference": "FreshRegistration202627.do Notice & epassonlinelinks.jsp §3",
+      "clarificationQuestion": "Which welfare category applies to you (SC, ST, BC, EBC, Minority, or Disabled Welfare)?",
+      "impactExplanation": "Determines bank-account exemption (EBC), SC MeeSeva biometric workflow, and flags the official portal notice difference between SC and other categories.",
+      "dependsOnFacts": [],
+      "applicableWhen": {},
+      "sourceId": "SRC-TG-EPASS-FRESH-202627"
+    },
+    {
+      "factKey": "income_cert_after_cutoff",
+      "label": "MeeSeva Income Certificate Issued After 01-04-2025",
+      "valueType": "ENUM",
+      "critical": true,
+      "allowedValues": ["YES", "NO_OR_OLDER"],
+      "sourceReference": "FreshRegistration202627.do §4",
+      "clarificationQuestion": "Do you have a MeeSeva Income Certificate issued after 01-04-2025?",
+      "impactExplanation": "Pre-requisite #4 explicitly requires a MeeSeva Income Certificate obtained after 01-04-2025.",
+      "dependsOnFacts": [],
+      "applicableWhen": {},
+      "sourceId": "SRC-TG-EPASS-FRESH-202627"
+    },
+    {
+      "factKey": "caste_cert_ready",
+      "label": "MeeSeva Caste Certificate Ready",
+      "valueType": "ENUM",
+      "critical": true,
+      "allowedValues": ["YES", "NO"],
+      "sourceReference": "FreshRegistration202627.do §3",
+      "clarificationQuestion": "Do you have your Caste Certificate obtained from a MeeSeva Centre ready?",
+      "impactExplanation": "Pre-requisite #3 specifies a Caste Certificate obtained from a MeeSeva Centre.",
+      "dependsOnFacts": [],
+      "applicableWhen": {},
+      "sourceId": "SRC-TG-EPASS-FRESH-202627"
+    },
+    {
+      "factKey": "bank_account_ready",
+      "label": "Nationalized Bank Account & Passbook Ready",
+      "valueType": "ENUM",
+      "critical": true,
+      "allowedValues": ["YES", "NO"],
+      "sourceReference": "FreshRegistration202627.do §5 & Docs",
+      "clarificationQuestion": "Do you have an active savings account and passbook first page in a Nationalized Bank? (Not required for EBC students.)",
+      "impactExplanation": "Required for non-EBC students; explicitly exempted for EBC students on FreshRegistration202627.do.",
+      "dependsOnFacts": ["applicant_category"],
+      "applicableWhen": { "applicant_category": "SC" },
+      "sourceId": "SRC-TG-EPASS-FRESH-202627"
+    },
+    {
+      "factKey": "mobile_otp_ready",
+      "label": "Mobile Number Ready for OTP (No OTP Collected)",
+      "valueType": "ENUM",
+      "critical": true,
+      "allowedValues": ["READY", "NOT_READY"],
+      "sourceReference": "FreshRegistration202627.do §6",
+      "clarificationQuestion": "Do you have access to a student or family mobile number to receive the ePASS registration OTP? (Do NOT enter any OTP.)",
+      "impactExplanation": "Required to complete online registration authentication on the ePASS portal.",
+      "dependsOnFacts": [],
+      "applicableWhen": {},
+      "sourceId": "SRC-TG-EPASS-FRESH-202627"
+    },
+    {
+      "factKey": "seven_year_study_ready",
+      "label": "7 Consecutive Years Study / Bonafide Certificate",
+      "valueType": "ENUM",
+      "critical": true,
+      "allowedValues": ["READY", "MISSING"],
+      "sourceReference": "FreshRegistration202627.do §7 & Docs",
+      "clarificationQuestion": "Do you have Study/Bonafide Certificates covering the last 7 consecutive years of study?",
+      "impactExplanation": "Pre-requisite #7 and upload checklist list 7 consecutive years of Study/Bonafide certificates.",
+      "dependsOnFacts": [],
+      "applicableWhen": {},
+      "sourceId": "SRC-TG-EPASS-FRESH-202627"
+    },
+    {
+      "factKey": "study_gap",
+      "label": "Gap in Study",
+      "valueType": "ENUM",
+      "critical": true,
+      "allowedValues": ["NO_GAP", "HAS_GAP"],
+      "sourceReference": "FreshRegistration202627.do §11",
+      "clarificationQuestion": "Have you had any gap in your studies (e.g., discontinuation on health grounds or other reason)?",
+      "impactExplanation": "If there is a study gap, the place of residence for the gap period as given by the MRO determines local-candidate status.",
+      "dependsOnFacts": [],
+      "applicableWhen": {},
+      "sourceId": "SRC-TG-EPASS-FRESH-202627"
+    },
+    {
+      "factKey": "is_cet_course",
+      "label": "Admitted via CET (Common Entrance Test) Course",
+      "valueType": "ENUM",
+      "critical": true,
+      "allowedValues": ["CET_COURSE", "NON_CET_COURSE"],
+      "sourceReference": "FreshRegistration202627.do §8 & Docs",
+      "clarificationQuestion": "Is your course a CET (Common Entrance Test) course or a non-CET course?",
+      "impactExplanation": "CET allotment order is required to be furnished and uploaded only for CET courses.",
+      "dependsOnFacts": [],
+      "applicableWhen": {},
+      "sourceId": "SRC-TG-EPASS-FRESH-202627"
+    },
+    {
+      "factKey": "cet_allotment_ready",
+      "label": "CET Allotment Order Ready",
+      "valueType": "ENUM",
+      "critical": true,
+      "allowedValues": ["READY", "MISSING"],
+      "sourceReference": "FreshRegistration202627.do §8 & Docs",
+      "clarificationQuestion": "Do you have your CET allotment order ready to upload?",
+      "impactExplanation": "Mandatory for CET courses under pre-requisite #8 and upload checklist.",
+      "dependsOnFacts": ["is_cet_course"],
+      "applicableWhen": { "is_cet_course": "CET_COURSE" },
+      "sourceId": "SRC-TG-EPASS-FRESH-202627"
+    },
+    {
+      "factKey": "is_intermediate_student",
+      "label": "Intermediate (BIE) Student",
+      "valueType": "ENUM",
+      "critical": true,
+      "allowedValues": ["INTERMEDIATE", "OTHER_COURSE"],
+      "sourceReference": "FreshRegistration202627.do §9",
+      "clarificationQuestion": "Are you currently enrolled in Intermediate (Board of Intermediate Education) or another post-matric course?",
+      "impactExplanation": "Intermediate students must complete online admission in the BIE Portal by their College Principal before ePASS registration.",
+      "dependsOnFacts": [],
+      "applicableWhen": {},
+      "sourceId": "SRC-TG-EPASS-FRESH-202627"
+    },
+    {
+      "factKey": "bie_admission_confirmed",
+      "label": "BIE Portal Online Admission Completed",
+      "valueType": "ENUM",
+      "critical": true,
+      "allowedValues": ["COMPLETED", "PENDING"],
+      "sourceReference": "FreshRegistration202627.do §9",
+      "clarificationQuestion": "Has your College Principal completed your online admission in the BIE Portal?",
+      "impactExplanation": "Required for Intermediate students before registering on ePASS.",
+      "dependsOnFacts": ["is_intermediate_student"],
+      "applicableWhen": { "is_intermediate_student": "INTERMEDIATE" },
+      "sourceId": "SRC-TG-EPASS-FRESH-202627"
+    }
+  ],
+  "workflowNodes": [
+    { "nodeKey": "intake_and_ssc", "title": "1. SSC Access & Identity Readiness", "description": "Verify SSC details and Aadhaar status (independent intake step).", "sequenceOrder": 1, "dependsOnFacts": [], "canProceedIndependently": true },
+    { "nodeKey": "category_and_biometric", "title": "2. Category Rules & MeeSeva Biometric Path", "description": "Confirm welfare category; SC workflow requires name match & MeeSeva biometric.", "sequenceOrder": 2, "dependsOnFacts": ["applicant_category", "aadhaar_status"], "canProceedIndependently": false },
+    { "nodeKey": "document_readiness", "title": "3. Mandatory & Conditional Document Checklist", "description": "Compile photo, Aadhaar, MeeSeva certificates, study proof, EBC bank exception, and CET allotment.", "sequenceOrder": 3, "dependsOnFacts": ["applicant_category", "income_cert_after_cutoff", "caste_cert_ready", "seven_year_study_ready", "is_cet_course", "cet_allotment_ready"], "canProceedIndependently": false },
+    { "nodeKey": "admission_verification", "title": "4. BIE Admission & Study-Gap Check", "description": "Verify BIE online admission for Intermediate and MRO residence note for study gaps.", "sequenceOrder": 4, "dependsOnFacts": ["is_intermediate_student", "bie_admission_confirmed", "study_gap"], "canProceedIndependently": false },
+    { "nodeKey": "official_portal_handoff", "title": "5. Official Portal Handoff (telanganaepass.cgg.gov.in)", "description": "Provide official links, 31-03-2027 deadline note, and human-verification items.", "sequenceOrder": 5, "dependsOnFacts": [], "canProceedIndependently": true }
+  ],
+  "rules": [
+    {
+      "ruleKey": "rule_sc_biometric",
+      "description": "SC fresh registration requires Aadhaar-SSC name match followed by MeeSeva biometric authentication.",
+      "whenFactsMatch": { "applicant_category": "SC" },
+      "addRequiredInformation": ["Ensure name matches identically in Aadhaar and SSC certificate before generating Application ID", "Complete biometric authentication at nearest MeeSeva centre (STEP 2)"],
+      "addDocuments": [],
+      "addMockFields": { "biometric_path": "SC_MEESEVA_BIOMETRIC_REQUIRED" },
+      "sourceReference": "epassonlinelinks.jsp §3",
+      "status": "ACTIVE",
+      "sourceId": "SRC-TG-EPASS-LINKS"
+    },
+    {
+      "ruleKey": "rule_ebc_bank_exception",
+      "description": "Bank account and passbook first-page upload are NOT required for EBC students.",
+      "whenFactsMatch": { "applicant_category": "EBC" },
+      "addRequiredInformation": ["Bank account exemption applies to EBC students per FreshRegistration202627.do §5"],
+      "addDocuments": [],
+      "addMockFields": { "bank_passbook_requirement": "EXEMPT_FOR_EBC" },
+      "sourceReference": "FreshRegistration202627.do §5 & Docs",
+      "status": "ACTIVE",
+      "sourceId": "SRC-TG-EPASS-FRESH-202627"
+    },
+    {
+      "ruleKey": "rule_study_gap_mro",
+      "description": "Gap in study requires MRO residence determination for local-candidate status.",
+      "whenFactsMatch": { "study_gap": "HAS_GAP" },
+      "addRequiredInformation": ["Place of residence for the gap period as certified by the MRO determines local candidate status"],
+      "addDocuments": [],
+      "addMockFields": { "study_gap_verification": "MRO_RESIDENCE_DETERMINATION_REQUIRED" },
+      "sourceReference": "FreshRegistration202627.do §11",
+      "status": "ACTIVE",
+      "sourceId": "SRC-TG-EPASS-FRESH-202627"
+    },
+    {
+      "ruleKey": "rule_intermediate_bie",
+      "description": "Intermediate students must complete online admission in the BIE Portal by their College Principal.",
+      "whenFactsMatch": { "is_intermediate_student": "INTERMEDIATE" },
+      "addRequiredInformation": ["Online admission in BIE Portal must be completed by College Principal before registering on ePASS"],
+      "addDocuments": [],
+      "addMockFields": { "bie_prerequisite": "REQUIRED_FOR_INTERMEDIATE" },
+      "sourceReference": "FreshRegistration202627.do §9",
+      "status": "ACTIVE",
+      "sourceId": "SRC-TG-EPASS-FRESH-202627"
+    },
+    {
+      "ruleKey": "rule_official_deadline_202627",
+      "description": "Last date for Fresh and Renewal registrations is 31-03-2027.",
+      "whenFactsMatch": {},
+      "addRequiredInformation": ["Official portal notice: Last Date For Fresh and Renewal Registrations is 31-03-2027", "Applications processed subject to college confirmation by concerned University registrars and student eligibility"],
+      "addDocuments": [],
+      "addMockFields": { "official_last_date": "2027-03-31", "official_portal_url": "https://telanganaepass.cgg.gov.in/FreshRegistration202627.do" },
+      "sourceReference": "epassonlinelinks.jsp §3 & FreshRegistration202627.do §10",
+      "status": "ACTIVE",
+      "sourceId": "SRC-TG-EPASS-LINKS"
+    },
+    {
+      "ruleKey": "rule_eligibility_thresholds_unverified_202627",
+      "description": "Detailed income limits and eligibility exclusions (WhoareEligible.do returned HTTP 404 on 2026-12-21; academic-year 2026-27 order unverified).",
+      "whenFactsMatch": {},
+      "addRequiredInformation": [],
+      "addDocuments": [],
+      "addMockFields": {},
+      "sourceReference": "WhoareEligible.do (HTTP 404)",
+      "status": "UNKNOWN",
+      "sourceId": "SRC-TG-EPASS-ELIGIBILITY"
+    },
+    {
+      "ruleKey": "rule_rejection_conditions_unverified",
+      "description": "Official rejection reasons (ReasonsForRejection.do returned HTTP 404 on 2026-12-21).",
+      "whenFactsMatch": {},
+      "addRequiredInformation": [],
+      "addDocuments": [],
+      "addMockFields": {},
+      "sourceReference": "ReasonsForRejection.do (HTTP 404)",
+      "status": "UNKNOWN",
+      "sourceId": "SRC-TG-EPASS-REJECTIONS"
+    },
+    {
+      "ruleKey": "rule_sc_open_status_conflict",
+      "description": "FreshRegistration202627.do states 'opened for ST,BC,EBC,Minority & Disabled Welfare Students' while epassonlinelinks.jsp lists 'Fresh Pre-Registrations for All Departments' plus SC registration steps.",
+      "whenFactsMatch": { "applicant_category": "SC" },
+      "addRequiredInformation": [],
+      "addDocuments": [],
+      "addMockFields": {},
+      "sourceReference": "FreshRegistration202627.do vs epassonlinelinks.jsp",
+      "status": "CONFLICTING",
+      "sourceId": "SRC-TG-EPASS-FRESH-202627"
+    }
+  ],
+  "requiredDocuments": [
+    {
+      "documentKey": "passport_photo",
+      "title": "Latest Passport size photograph (scanned upload)",
+      "appliesWhen": {},
+      "sourceReference": "FreshRegistration202627.do Mandatory Docs",
+      "mandatory": true,
+      "sourceId": "SRC-TG-EPASS-FRESH-202627",
+      "ruleStatus": "ACTIVE"
+    },
+    {
+      "documentKey": "student_aadhaar_doc",
+      "title": "Aadhaar Card of the Student (scanned upload; never enter number in NAGRIK)",
+      "appliesWhen": {},
+      "sourceReference": "FreshRegistration202627.do Mandatory Docs",
+      "mandatory": true,
+      "sourceId": "SRC-TG-EPASS-FRESH-202627",
+      "ruleStatus": "ACTIVE"
+    },
+    {
+      "documentKey": "meeseva_caste_cert",
+      "title": "Caste Certificate obtained from MeeSeva Centre",
+      "appliesWhen": {},
+      "sourceReference": "FreshRegistration202627.do §3",
+      "mandatory": true,
+      "sourceId": "SRC-TG-EPASS-FRESH-202627",
+      "ruleStatus": "ACTIVE"
+    },
+    {
+      "documentKey": "meeseva_income_cert",
+      "title": "Income Certificate obtained from MeeSeva Centre after 01-04-2025",
+      "appliesWhen": {},
+      "sourceReference": "FreshRegistration202627.do §4",
+      "mandatory": true,
+      "sourceId": "SRC-TG-EPASS-FRESH-202627",
+      "ruleStatus": "ACTIVE"
+    },
+    {
+      "documentKey": "seven_year_study_bonafide",
+      "title": "STUDY/BONAFIDE CERTIFICATE for the last 7 consecutive years of Study",
+      "appliesWhen": {},
+      "sourceReference": "FreshRegistration202627.do §7 & Docs",
+      "mandatory": true,
+      "sourceId": "SRC-TG-EPASS-FRESH-202627",
+      "ruleStatus": "ACTIVE"
+    },
+    {
+      "documentKey": "bank_passbook_first_page",
+      "title": "Bank Pass Book first page (Nationalized Bank, showing student name, account number & IFSC; exempt for EBC)",
+      "appliesWhen": { "applicant_category": "SC" },
+      "sourceReference": "FreshRegistration202627.do §5 & Docs",
+      "mandatory": false,
+      "sourceId": "SRC-TG-EPASS-FRESH-202627",
+      "ruleStatus": "ACTIVE"
+    },
+    {
+      "documentKey": "cet_allotment_order",
+      "title": "CET (Common Entrance Test) allotment order",
+      "appliesWhen": { "is_cet_course": "CET_COURSE" },
+      "sourceReference": "FreshRegistration202627.do §8 & Docs",
+      "mandatory": false,
+      "sourceId": "SRC-TG-EPASS-FRESH-202627",
+      "ruleStatus": "ACTIVE"
+    }
+  ],
+  "sourceReferences": [
+    "https://telanganaepass.cgg.gov.in/FreshRegistration202627.do",
+    "https://telanganaepass.cgg.gov.in/epassonlinelinks.jsp",
+    "https://telanganaepass.cgg.gov.in/",
+    "https://tgepass.cgg.gov.in/"
+  ],
+  "permittedNextActions": ["ASK_MINIMUM_CLARIFICATION", "PREPARE_MOCK_CASE_FILE", "REFER_TO_HUMAN"],
+  "unsupportedConditions": [
+    "Official eligibility determination or approval (WhoareEligible.do returned HTTP 404)",
+    "Direct submission of scholarship application to Telangana ePASS",
+    "Collecting actual Aadhaar numbers, mobile OTPs, caste certificate numbers, or bank credentials",
+    "Checking live scholarship disbursement or rejection status"
+  ]
+}

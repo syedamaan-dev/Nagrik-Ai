@@ -1,0 +1,101 @@
+{
+  "manifestVersion": "1.0",
+  "packKey": "telangana-epass-pms-fresh-2026-27",
+  "capturedAt": "2026-12-21",
+  "sources": [
+    {
+      "sourceId": "SRC-TG-EPASS-FRESH-202627",
+      "url": "https://telanganaepass.cgg.gov.in/FreshRegistration202627.do",
+      "title": "::ePASS::Fresh Registration 2026-27 Pre-Requisites::",
+      "httpStatus": 200,
+      "snapshotFile": "snapshots/FreshRegistration202627.do.html",
+      "contentLengthBytes": 13011,
+      "classification": "OFFICIAL_PRIMARY_PORTAL",
+      "verificationStatus": "VERIFIED_PRIMARY",
+      "academicYear": "2026-27"
+    },
+    {
+      "sourceId": "SRC-TG-EPASS-LINKS",
+      "url": "https://telanganaepass.cgg.gov.in/epassonlinelinks.jsp",
+      "title": "Telangana ePASS Online Links & Post Matric Services",
+      "httpStatus": 200,
+      "snapshotFile": "snapshots/epassonlinelinks.jsp.html",
+      "contentLengthBytes": 33228,
+      "classification": "OFFICIAL_PRIMARY_PORTAL",
+      "verificationStatus": "VERIFIED_PRIMARY",
+      "academicYear": "2026-27"
+    },
+    {
+      "sourceId": "SRC-TG-EPASS-HOME",
+      "url": "https://telanganaepass.cgg.gov.in/",
+      "title": "Telangana ePASS Home Portal",
+      "httpStatus": 200,
+      "snapshotFile": "snapshots/epass_home.html",
+      "contentLengthBytes": 26244,
+      "classification": "OFFICIAL_PRIMARY_PORTAL",
+      "verificationStatus": "VERIFIED_PRIMARY",
+      "academicYear": "2026-27"
+    },
+    {
+      "sourceId": "SRC-TG-EPASS-NEW-PORTAL",
+      "url": "https://tgepass.cgg.gov.in/",
+      "title": "TG ePASS Portal",
+      "httpStatus": 200,
+      "snapshotFile": "snapshots/tgepass_home.html",
+      "contentLengthBytes": 269,
+      "classification": "OFFICIAL_PRIMARY_PORTAL",
+      "verificationStatus": "VERIFIED_PRIMARY_REDIRECT_SHELL",
+      "academicYear": "2026-27"
+    },
+    {
+      "sourceId": "SRC-TG-EPASS-ELIGIBILITY",
+      "url": "https://telanganaepass.cgg.gov.in/WhoareEligible.do",
+      "title": "Who are Eligible (unretrieved)",
+      "httpStatus": 404,
+      "snapshotFile": null,
+      "classification": "OFFICIAL_PRIMARY_PORTAL",
+      "verificationStatus": "BLOCKED_HTTP_404",
+      "academicYear": "UNCONFIRMED"
+    },
+    {
+      "sourceId": "SRC-TG-EPASS-COURSES",
+      "url": "https://telanganaepass.cgg.gov.in/CoursesOffered.do",
+      "title": "Courses Offered (unretrieved)",
+      "httpStatus": 404,
+      "snapshotFile": null,
+      "classification": "OFFICIAL_PRIMARY_PORTAL",
+      "verificationStatus": "BLOCKED_HTTP_404",
+      "academicYear": "UNCONFIRMED"
+    },
+    {
+      "sourceId": "SRC-TG-EPASS-COLLEGES",
+      "url": "https://telanganaepass.cgg.gov.in/CollegesEligible.do",
+      "title": "Colleges Eligible (unretrieved)",
+      "httpStatus": 404,
+      "snapshotFile": null,
+      "classification": "OFFICIAL_PRIMARY_PORTAL",
+      "verificationStatus": "BLOCKED_HTTP_404",
+      "academicYear": "UNCONFIRMED"
+    },
+    {
+      "sourceId": "SRC-TG-EPASS-REJECTIONS",
+      "url": "https://telanganaepass.cgg.gov.in/ReasonsForRejection.do",
+      "title": "Reasons for Rejection (unretrieved)",
+      "httpStatus": 404,
+      "snapshotFile": null,
+      "classification": "OFFICIAL_PRIMARY_PORTAL",
+      "verificationStatus": "BLOCKED_HTTP_404",
+      "academicYear": "UNCONFIRMED"
+    },
+    {
+      "sourceId": "SRC-TG-EPASS-TIMELINE",
+      "url": "https://telanganaepass.cgg.gov.in/TimeLine.do",
+      "title": "Application Timeline (unretrieved)",
+      "httpStatus": 404,
+      "snapshotFile": null,
+      "classification": "OFFICIAL_PRIMARY_PORTAL",
+      "verificationStatus": "BLOCKED_HTTP_404",
+      "academicYear": "UNCONFIRMED"
+    }
+  ]
+}

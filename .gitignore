@@ -1,0 +1,45 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Env & Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Node / Next.js
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/.turbo/
+*.tsbuildinfo
+
+# Java / Maven
+backend/target/
+backend/.mvn/wrapper/maven-wrapper.jar
+*.class
+*.log
+
+# Local databases and runtime files
+**/mysql-data/
+**/mysql8/data/
+*.ibd
+ibdata*
+binlog.*
+*.err
+*.pid
+*.tmp
+*.temp
+*.bak
+tmp/
+temp/
+dist/
+build/

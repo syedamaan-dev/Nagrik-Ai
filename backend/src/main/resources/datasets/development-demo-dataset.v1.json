@@ -1,0 +1,178 @@
+{
+  "datasetId": "nagrik-dev-demo-dataset",
+  "version": "1.0.0-dev",
+  "syntheticFixture": true,
+  "label": "DEVELOPMENT ONLY",
+  "disclaimer": "DEVELOPMENT ONLY: Synthetic fixture dataset created strictly for demonstrating and testing NAGRIK's deterministic Journey-Impact Gate (JIG). Does NOT represent official EY-approved or government-approved eligibility rules, required documents, benefits, or application requirements.",
+  "services": [
+    {
+      "serviceId": "income-residence-certificate-demo",
+      "category": "DEMO_CERTIFICATES",
+      "name": "[DEVELOPMENT ONLY] Income / Residence Certificate Readiness Journey",
+      "description": "Demonstrates critical fact mapping, counterfactual outcome evaluation, outcome-aware clarification, and selective workflow containment."
+    }
+  ],
+  "facts": [
+    {
+      "factKey": "service_type",
+      "label": "Certificate Service Type",
+      "valueType": "ENUM",
+      "required": true,
+      "allowedValues": ["INCOME_CERTIFICATE", "RESIDENCE_CERTIFICATE"],
+      "dependsOnFacts": [],
+      "sourceReference": "SYN-DEMO-001 §1",
+      "clarificationQuestion": "Are you preparing for an Income Certificate or a Residence Certificate?",
+      "impactExplanation": "Determines the entire document checklist and mock application form."
+    },
+    {
+      "factKey": "application_mode",
+      "label": "Application Mode",
+      "valueType": "ENUM",
+      "required": true,
+      "allowedValues": ["FRESH", "RENEWAL"],
+      "dependsOnFacts": ["service_type"],
+      "sourceReference": "SYN-DEMO-001 §1",
+      "clarificationQuestion": "Is this a fresh certificate preparation or a renewal of an earlier certificate?",
+      "impactExplanation": "Renewal requires previous certificate reference details."
+    },
+    {
+      "factKey": "income_source",
+      "label": "Primary Income Source",
+      "valueType": "ENUM",
+      "required": true,
+      "allowedValues": ["SALARIED", "SELF_EMPLOYED"],
+      "dependsOnFacts": ["service_type"],
+      "sourceReference": "SYN-DEMO-001 §2",
+      "clarificationQuestion": "Is your primary income from salaried employment or self-employment/daily wage?",
+      "impactExplanation": "Salaried applicants prepare employer salary slips; self-employed applicants prepare a self-declaration and bank summary."
+    },
+    {
+      "factKey": "locality_type",
+      "label": "Residential Locality Type",
+      "valueType": "ENUM",
+      "required": true,
+      "allowedValues": ["RURAL", "URBAN"],
+      "dependsOnFacts": [],
+      "sourceReference": "SYN-DEMO-001 §3",
+      "clarificationQuestion": "Do you reside in a rural (Panchayat/Tehsil) area or an urban (Municipal Ward) area?",
+      "impactExplanation": "Changes the local verification checklist and referral office note."
+    },
+    {
+      "factKey": "applicant_full_name",
+      "label": "Applicant Full Name",
+      "valueType": "STRING",
+      "required": false,
+      "allowedValues": [],
+      "dependsOnFacts": [],
+      "sourceReference": "SYN-DEMO-001 §1",
+      "clarificationQuestion": "What is the applicant's full name as on ID proof?",
+      "impactExplanation": "Used only in the mock application summary draft."
+    }
+  ],
+  "documents": [
+    { "documentKey": "identity_proof", "title": "[DEMO] Identity Proof (e.g., Government photo ID)", "required": true, "appliesWhen": {}, "sourceReference": "SYN-DEMO-001 §1" },
+    { "documentKey": "address_proof", "title": "[DEMO] Address Proof matching current residence", "required": true, "appliesWhen": {}, "sourceReference": "SYN-DEMO-001 §1" },
+    { "documentKey": "salary_slips", "title": "[DEMO] Employer salary slips (last 3 months)", "required": true, "appliesWhen": { "service_type": "INCOME_CERTIFICATE", "income_source": "SALARIED" }, "sourceReference": "SYN-DEMO-001 §2" },
+    { "documentKey": "self_declaration", "title": "[DEMO] Income self-declaration summary", "required": true, "appliesWhen": { "service_type": "INCOME_CERTIFICATE", "income_source": "SELF_EMPLOYED" }, "sourceReference": "SYN-DEMO-001 §2" },
+    { "documentKey": "residence_utility_proof", "title": "[DEMO] Utility bill or tenancy/ownership proof", "required": true, "appliesWhen": { "service_type": "RESIDENCE_CERTIFICATE" }, "sourceReference": "SYN-DEMO-001 §2" },
+    { "documentKey": "prior_certificate_copy", "title": "[DEMO] Copy of prior certificate", "required": false, "appliesWhen": { "application_mode": "RENEWAL" }, "sourceReference": "SYN-DEMO-001 §1" }
+  ],
+  "workflowNodes": [
+    { "nodeKey": "identity_intake", "sequenceOrder": 1, "dependsOnFacts": [], "canProceedIndependently": true },
+    { "nodeKey": "pathway_selection", "sequenceOrder": 2, "dependsOnFacts": ["service_type", "application_mode"], "canProceedIndependently": false },
+    { "nodeKey": "document_checklist", "sequenceOrder": 3, "dependsOnFacts": ["service_type", "income_source", "locality_type"], "canProceedIndependently": false },
+    { "nodeKey": "mock_application_draft", "sequenceOrder": 4, "dependsOnFacts": ["service_type", "application_mode", "income_source", "locality_type"], "canProceedIndependently": false },
+    { "nodeKey": "human_referral_ready", "sequenceOrder": 5, "dependsOnFacts": [], "canProceedIndependently": true }
+  ],
+  "counterfactualTestCases": [
+    {
+      "id": "TC-POS-RESIDENCE-URBAN-FRESH",
+      "category": "POSITIVE",
+      "description": "Residence certificate confirmed: income_source is irrelevant and must NOT trigger clarification or hold nodes.",
+      "facts": {
+        "service_type": { "state": "CONFIRMED", "value": "RESIDENCE_CERTIFICATE", "candidateValues": [] },
+        "application_mode": { "state": "CONFIRMED", "value": "FRESH", "candidateValues": [] },
+        "locality_type": { "state": "CONFIRMED", "value": "URBAN", "candidateValues": [] }
+      },
+      "expectedDecisionStatus": "SAFE_TO_PROCEED",
+      "expectedDivergence": false,
+      "expectedPathway": "RESIDENCE_CERTIFICATE :: FRESH :: URBAN",
+      "expectedNextAction": "PREPARE_MOCK_CASE_FILE",
+      "expectedHeldNodes": [],
+      "expectedRunnableNodes": ["identity_intake", "pathway_selection", "document_checklist", "mock_application_draft", "human_referral_ready"],
+      "expectedClarificationFact": null
+    },
+    {
+      "id": "TC-POS-INCOME-SALARIED-RURAL-RENEWAL",
+      "category": "POSITIVE",
+      "description": "All critical facts confirmed for salaried rural income certificate renewal.",
+      "facts": {
+        "service_type": { "state": "CONFIRMED", "value": "INCOME_CERTIFICATE", "candidateValues": [] },
+        "application_mode": { "state": "CONFIRMED", "value": "RENEWAL", "candidateValues": [] },
+        "income_source": { "state": "CONFIRMED", "value": "SALARIED", "candidateValues": [] },
+        "locality_type": { "state": "CONFIRMED", "value": "RURAL", "candidateValues": [] }
+      },
+      "expectedDecisionStatus": "SAFE_TO_PROCEED",
+      "expectedDivergence": false,
+      "expectedPathway": "INCOME_CERTIFICATE :: RENEWAL :: SALARIED :: RURAL",
+      "expectedNextAction": "PREPARE_MOCK_CASE_FILE",
+      "expectedHeldNodes": [],
+      "expectedRunnableNodes": ["identity_intake", "pathway_selection", "document_checklist", "mock_application_draft", "human_referral_ready"],
+      "expectedClarificationFact": null
+    },
+    {
+      "id": "TC-CF-INCOME-SOURCE-AMBIGUOUS",
+      "category": "COUNTERFACTUAL",
+      "description": "Income certificate with unresolved income_source diverges on document checklist and mock fields while pathway_selection continues.",
+      "facts": {
+        "service_type": { "state": "CONFIRMED", "value": "INCOME_CERTIFICATE", "candidateValues": [] },
+        "application_mode": { "state": "CONFIRMED", "value": "FRESH", "candidateValues": [] },
+        "locality_type": { "state": "CONFIRMED", "value": "URBAN", "candidateValues": [] },
+        "income_source": { "state": "UNCERTAIN", "value": null, "candidateValues": ["SALARIED", "SELF_EMPLOYED"] }
+      },
+      "expectedDecisionStatus": "CONTAINED_WITH_PARTIAL_PROGRESS",
+      "expectedDivergence": true,
+      "expectedPathway": "INCOME_CERTIFICATE :: FRESH :: UNRESOLVED_INCOME_SOURCE :: URBAN",
+      "expectedNextAction": "ASK_MINIMUM_CLARIFICATION",
+      "expectedHeldNodes": ["document_checklist", "mock_application_draft"],
+      "expectedRunnableNodes": ["identity_intake", "pathway_selection", "human_referral_ready"],
+      "expectedClarificationFact": "income_source"
+    },
+    {
+      "id": "TC-CF-SERVICE-TYPE-CONFLICT",
+      "category": "CONFLICTING",
+      "description": "Citizen mentioned both income and residence certificates; dependent nodes are held while intake & referral stay ready.",
+      "facts": {
+        "service_type": { "state": "CONFLICTING", "value": null, "candidateValues": ["INCOME_CERTIFICATE", "RESIDENCE_CERTIFICATE"] }
+      },
+      "expectedDecisionStatus": "CONTAINED_WITH_PARTIAL_PROGRESS",
+      "expectedDivergence": true,
+      "expectedPathway": "UNRESOLVED_SERVICE_TYPE :: UNRESOLVED_APPLICATION_MODE :: UNRESOLVED_INCOME_SOURCE :: UNRESOLVED_LOCALITY_TYPE",
+      "expectedNextAction": "ASK_MINIMUM_CLARIFICATION",
+      "expectedHeldNodes": ["pathway_selection", "document_checklist", "mock_application_draft"],
+      "expectedRunnableNodes": ["identity_intake", "human_referral_ready"],
+      "expectedClarificationFact": "service_type"
+    },
+    {
+      "id": "TC-NEG-UNSUPPORTED-SCENARIO",
+      "category": "UNSUPPORTED",
+      "description": "Critical fact marked UNSUPPORTED triggers immediate hard stop on dependent nodes and human referral.",
+      "facts": {
+        "service_type": { "state": "UNSUPPORTED", "value": "SPECIAL_OUT_OF_SCOPE_CERT", "candidateValues": [] }
+      },
+      "expectedDecisionStatus": "STOPPED_AND_REFERRED",
+      "expectedDivergence": true,
+      "expectedPathway": "UNRESOLVED_SERVICE_TYPE :: UNRESOLVED_APPLICATION_MODE :: UNRESOLVED_INCOME_SOURCE :: UNRESOLVED_LOCALITY_TYPE",
+      "expectedNextAction": "REFER_TO_HUMAN",
+      "expectedHeldNodes": ["pathway_selection", "document_checklist", "mock_application_draft"],
+      "expectedRunnableNodes": ["identity_intake", "human_referral_ready"],
+      "expectedClarificationFact": null
+    }
+  ],
+  "negativeValidationCases": [
+    { "factKey": "service_type", "invalidValue": "PASSPORT", "expectedValid": false },
+    { "factKey": "application_mode", "invalidValue": "TRANSFER", "expectedValid": false },
+    { "factKey": "income_source", "invalidValue": "LOTTERY", "expectedValid": false },
+    { "factKey": "locality_type", "invalidValue": "OFFSHORE", "expectedValid": false }
+  ]
+}

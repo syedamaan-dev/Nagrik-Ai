@@ -1,0 +1,68 @@
+{
+  "label": "SYNTHETIC TEST SCENARIOS ONLY — NO REAL CITIZEN DATA",
+  "packKey": "telangana-epass-pms-fresh-2026-27",
+  "scenarios": [
+    {
+      "id": "EPASS-01-ALL-PREREQS-NON-CET",
+      "description": "BC non-CET degree student with all verified prerequisites ready; WhoareEligible/ReasonsForRejection remain UNKNOWN so human-verification containment stays active.",
+      "facts": {
+        "ssc_details_ready": "READY",
+        "aadhaar_status": "HAS_AADHAAR",
+        "applicant_category": "BC",
+        "income_cert_after_cutoff": "YES",
+        "caste_cert_ready": "YES",
+        "mobile_otp_ready": "READY",
+        "seven_year_study_ready": "READY",
+        "study_gap": "NO_GAP",
+        "is_cet_course": "NON_CET_COURSE",
+        "is_intermediate_student": "OTHER_COURSE"
+      },
+      "expectContainedRuleKeys": ["rule_eligibility_thresholds_unverified_202627", "rule_rejection_conditions_unverified"],
+      "expectDocStatus": { "cet_allotment_order": "NOT_APPLICABLE", "passport_photo": "REQUIRED" }
+    },
+    {
+      "id": "EPASS-02-EBC-BANK-EXEMPTION",
+      "description": "EBC applicant: bank passbook exemption rule fires and bank_passbook_first_page is NOT_APPLICABLE.",
+      "facts": {
+        "applicant_category": "EBC",
+        "is_cet_course": "NON_CET_COURSE"
+      },
+      "expectMockField": { "bank_passbook_requirement": "EXEMPT_FOR_EBC" },
+      "expectDocStatus": { "bank_passbook_first_page": "NOT_APPLICABLE" }
+    },
+    {
+      "id": "EPASS-03-CET-ALLOTMENT-CONDITIONAL",
+      "description": "CET course triggers cet_allotment_order requirement.",
+      "facts": {
+        "is_cet_course": "CET_COURSE",
+        "cet_allotment_ready": "MISSING"
+      },
+      "expectDocStatus": { "cet_allotment_order": "CONDITIONAL" }
+    },
+    {
+      "id": "EPASS-04-INTERMEDIATE-BIE-DEP",
+      "description": "Intermediate applicant requires BIE online admission confirmation.",
+      "facts": {
+        "is_intermediate_student": "INTERMEDIATE",
+        "bie_admission_confirmed": "PENDING"
+      },
+      "expectMockField": { "bie_prerequisite": "REQUIRED_FOR_INTERMEDIATE" }
+    },
+    {
+      "id": "EPASS-05-STUDY-GAP-MRO",
+      "description": "Study gap triggers MRO residence determination note.",
+      "facts": {
+        "study_gap": "HAS_GAP"
+      },
+      "expectMockField": { "study_gap_verification": "MRO_RESIDENCE_DETERMINATION_REQUIRED" }
+    },
+    {
+      "id": "EPASS-06-SC-CONFLICT-RULE",
+      "description": "SC applicant category surfaces documented conflict between FreshRegistration202627.do notice and epassonlinelinks.jsp.",
+      "facts": {
+        "applicant_category": "SC"
+      },
+      "expectContainedRuleKeys": ["rule_sc_open_status_conflict"]
+    }
+  ]
+}
