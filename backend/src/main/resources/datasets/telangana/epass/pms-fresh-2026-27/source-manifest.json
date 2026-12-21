@@ -23,6 +23,9 @@
       "contentLengthBytes": 33228,
       "classification": "OFFICIAL_PRIMARY_PORTAL",
       "verificationStatus": "VERIFIED_PRIMARY",
+      "snapshotRedactions": [
+        "The captured response included a Genuitec Live Preview UUID; its literal was replaced with [REDACTED] in the stored snapshot. contentLengthBytes records the unmodified HTTP response."
+      ],
       "academicYear": "2026-27"
     },
     {

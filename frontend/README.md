@@ -13,4 +13,4 @@ npm install
 npm run dev
 ```
 
-Set `NEXT_PUBLIC_API_BASE_URL` (defaults to `http://localhost:8080/api/v1`). Never place service-role keys or AI API keys in `NEXT_PUBLIC_*` variables.
+In local development, set `NEXT_PUBLIC_API_BASE_URL` if the backend is not at the default `http://localhost:8080/api/v1`. Production requests use the same-origin `/api/v1` path and do not need a public API-base variable. Never place service-role keys or AI API keys in `NEXT_PUBLIC_*` variables.

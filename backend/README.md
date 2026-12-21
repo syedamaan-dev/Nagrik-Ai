@@ -4,8 +4,9 @@ REST API and deterministic **Journey-Impact Gate (JIG)** engine with Spring `Jdb
 
 ## Prerequisites
 - Java 25 JDK
-- Apache Maven 3.9+
 - MySQL 8
+
+The repository includes the official Maven Wrapper, so a separate Maven installation is not required.
 
 ## Configure Local Environment
 Copy `.env.example` to `.env`, then set the local MySQL connection values. Configure provider or admin keys only when those integrations are needed. Keep real credentials in the ignored `.env` file.
@@ -15,6 +16,12 @@ Copy-Item .env.example .env
 ```
 
 The development profile connects to MySQL 8. H2 is test-scoped and used only by automated tests. The dev migration runner applies the versioned SQL migrations in `src/main/resources/db/migration/`.
+
+Run the backend tests without connecting to MySQL:
+
+```powershell
+.\mvnw.cmd -B test
+```
 
 ## Run Locally (Dev Profile)
 With MySQL available at the configured endpoint, start the backend from PowerShell:

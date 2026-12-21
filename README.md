@@ -22,6 +22,14 @@ NAGRIK/
 └── start-nagrik.ps1 # Local launcher for MySQL, backend, and frontend
 ```
 
+## Architecture
+
+- **Frontend:** Next.js 15 App Router, React, TypeScript, and Tailwind CSS.
+- **Backend:** Java 25 and Spring Boot 4 REST API using Spring `JdbcClient` with MySQL 8.
+- **Decision safety:** the deterministic Journey-Impact Gate (JIG) evaluates service outcomes without delegating its decisions to an LLM.
+- **AI integrations:** Gemini supports bounded candidate fact extraction; Sarvam provides speech-to-text and text-to-speech when configured.
+- **Service-pack data:** the versioned Telangana ePASS Post-Matric Fresh 2026-27 pack and its source manifest are under `backend/src/main/resources/datasets/telangana/epass/pms-fresh-2026-27/`.
+
 ## Quick Start
 
 ### 1. Environment Variables
@@ -42,6 +50,31 @@ See [frontend/README.md](frontend/README.md). The launcher starts it at `http://
 
 ### 4. MySQL Database
 The backend uses MySQL 8. Development migrations are versioned under `backend/src/main/resources/db/migration/` and applied on startup. The production profile disables automatic migrations, so provision the schema before deploying.
+
+## Build and Test
+
+The backend includes the official Maven Wrapper:
+
+```powershell
+.\backend\mvnw.cmd -B test
+```
+
+Build and type-check the frontend:
+
+```powershell
+cd frontend
+npm ci
+npm run build
+npx tsc --noEmit
+```
+
+GitHub Actions runs the backend tests and frontend build/type-check without production credentials. Backend tests use the isolated H2 test profile; no MySQL or AI provider secrets are needed in CI.
+
+## Vercel Services
+
+The root `vercel.json` defines separate frontend and backend container services. Requests under `/api/` are routed to Spring Boot; other paths are routed to Next.js. The production frontend uses the same-origin `/api/v1` path. Both containers use the Vercel `PORT` environment variable; configure `PORT=3000` for the Vercel project.
+
+Production requires a separately provisioned, TLS-enabled MySQL 8 database and backend-only environment variables in Vercel. Do not use local database credentials or expose backend secrets through `NEXT_PUBLIC_*` variables. The Vercel configuration does not provision a database or deploy the project.
 
 ### Safety Notice
 Service-pack source snapshots and manifests are stored under `backend/src/main/resources/datasets/`. The development demo dataset is explicitly synthetic. NAGRIK never makes official eligibility decisions, submits government applications, or invents undocumented requirements.

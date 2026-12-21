@@ -23,7 +23,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
  */
 class SarvamSpeechServiceTest {
 
-    private static final String FAKE_KEY = "sarvam-secret-do-not-leak-98765";
+    private static final String FAKE_KEY = "unit-test-key";
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     private NagrikProperties propertiesWithKey(String apiKey) {

@@ -120,8 +120,12 @@ export default function CitizenJourneyPage() {
       const session = await nagrikApi.createSession(language, "WEB_VOICE");
       await loadSnapshot(session.id);
     } catch (e) {
+      const recoveryHint =
+        process.env.NODE_ENV === "production"
+          ? "Check that the deployment API service is available and click Retry."
+          : "Start the backend at http://localhost:8080 and click Retry.";
       setError(
-        `Could not connect to the NAGRIK Spring Boot backend (${(e as Error).message}). Start the backend at http://localhost:8080 and click Retry.`
+        `Could not connect to the NAGRIK Spring Boot backend (${(e as Error).message}). ${recoveryHint}`
       );
     } finally {
       setInitializing(false);
