@@ -67,14 +67,14 @@ class TelanganaEpassPackTest {
     void migrationRunnerIsIdempotentAcrossRestarts() {
         Integer beforeCount = jdbcClient.sql("SELECT COUNT(*) FROM schema_migrations")
                 .query(Integer.class).single();
-        assertEquals(3, beforeCount); // V1, V2, and V3 recorded
+        assertEquals(4, beforeCount); // V1 through V4 recorded
 
         // Simulate second backend restart against the same database
         assertDoesNotThrow(() -> migrationRunner.runMigrations());
 
         Integer afterCount = jdbcClient.sql("SELECT COUNT(*) FROM schema_migrations")
                 .query(Integer.class).single();
-        assertEquals(3, afterCount);
+        assertEquals(4, afterCount);
     }
 
     @Test

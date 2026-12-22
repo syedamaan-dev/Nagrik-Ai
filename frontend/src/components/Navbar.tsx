@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { House, Mic, Settings, ShieldCheck } from "lucide-react";
+import { SUPPORTED_LANGUAGES, useLanguage } from "@/lib/i18n";
 
 export function Navbar() {
   const pathname = usePathname();
+  const { language, setLanguage, t } = useLanguage();
 
   const linkClass = (href: string) =>
     `inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-semibold transition sm:px-3 sm:text-sm ${
@@ -26,7 +28,7 @@ export function Navbar() {
               NAGRIK
             </div>
             <div className="hidden text-[11px] font-medium text-slate-500 sm:block">
-              Decision-Safe Voice Journey Engine
+              {t("Decision-Safe Voice Journey Engine")}
             </div>
           </div>
         </Link>
@@ -35,30 +37,48 @@ export function Navbar() {
           <Link
             href="/"
             className={linkClass("/")}
-            aria-label="Home"
+            aria-label={t("Home")}
             aria-current={pathname === "/" ? "page" : undefined}
           >
             <House className="h-4 w-4" />
-            <span className="hidden sm:inline">Home</span>
+            <span className="hidden sm:inline">{t("Home")}</span>
           </Link>
           <Link
             href="/journey"
             className={linkClass("/journey")}
-            aria-label="Citizen Journey"
+            aria-label={t("Citizen Journey")}
             aria-current={pathname === "/journey" ? "page" : undefined}
           >
             <Mic className="h-4 w-4" />
-            <span className="hidden sm:inline">Citizen Journey</span>
+            <span className="hidden sm:inline">{t("Citizen Journey")}</span>
           </Link>
           <Link
             href="/admin"
             className={linkClass("/admin")}
-            aria-label="Admin"
+            aria-label={t("Admin")}
             aria-current={pathname === "/admin" ? "page" : undefined}
           >
             <Settings className="h-4 w-4" />
-            <span className="hidden sm:inline">Admin</span>
+            <span className="hidden sm:inline">{t("Admin")}</span>
           </Link>
+          <label className="sr-only" htmlFor="site-language">
+            Language
+          </label>
+          <select
+            id="site-language"
+            aria-label="Language"
+            value={language}
+            onChange={(event) =>
+              setLanguage(event.target.value as (typeof SUPPORTED_LANGUAGES)[number]["code"])
+            }
+            className="ml-1 max-w-28 rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs font-medium text-slate-700"
+          >
+            {SUPPORTED_LANGUAGES.map((item) => (
+              <option key={item.code} value={item.code}>
+                {item.label}
+              </option>
+            ))}
+          </select>
         </nav>
       </div>
     </header>

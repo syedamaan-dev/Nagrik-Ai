@@ -14,6 +14,7 @@ import java.security.MessageDigest;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Runtime loader, validator, publisher, and rollback manager for versioned
@@ -44,6 +45,7 @@ public class ServicePackLoaderService {
     private final ServicePackRepository packRepository;
     private final ObjectMapper objectMapper;
     private final NagrikProperties properties;
+    private final Map<String, JourneySpecDefinition> parsedSpecs = new ConcurrentHashMap<>();
 
     public ServicePackLoaderService(
             ServicePackRepository packRepository,
@@ -369,7 +371,14 @@ public class ServicePackLoaderService {
     }
 
     private LoadedServicePack toLoadedPack(ServicePackEntity entity, LocalDate asOf) {
-        JourneySpecDefinition spec = parseAndValidate(entity.getSpecJson());
+        String checksum = entity.getChecksum();
+        JourneySpecDefinition spec;
+        if (checksum == null || checksum.isBlank()) {
+            spec = parseAndValidate(entity.getSpecJson());
+        } else {
+            String cacheKey = entity.getId() + ":" + checksum;
+            spec = parsedSpecs.computeIfAbsent(cacheKey, ignored -> parseAndValidate(entity.getSpecJson()));
+        }
         LocalDate effectiveDate = asOf != null ? asOf : LocalDate.now();
         return new LoadedServicePack(
                 entity,

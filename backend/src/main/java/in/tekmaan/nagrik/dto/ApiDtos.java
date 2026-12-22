@@ -24,6 +24,11 @@ public final class ApiDtos {
         }
     }
 
+    public record UpdatePreferredLanguageRequest(
+            @NotBlank(message = "Preferred language is required")
+            String preferredLanguage
+    ) {}
+
     public record TextTurnRequest(
             @NotBlank(message = "Message text is required")
             String text,

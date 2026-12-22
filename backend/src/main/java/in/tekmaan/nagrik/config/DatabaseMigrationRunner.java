@@ -39,7 +39,8 @@ public class DatabaseMigrationRunner {
     public static final List<Migration> MIGRATIONS = List.of(
             new Migration("V1", "db/migration/V1__init_postgresql_schema.sql"),
             new Migration("V2", "db/migration/V2__service_pack_versioning.sql"),
-            new Migration("V3", "db/migration/V3__widen_pathway_columns.sql")
+            new Migration("V3", "db/migration/V3__widen_pathway_columns.sql"),
+            new Migration("V4", "db/migration/V4__multilingual_conversation_content.sql")
     );
 
     private final DataSource dataSource;

@@ -4,6 +4,8 @@ import in.tekmaan.nagrik.config.DatabaseMigrationRunner;
 import in.tekmaan.nagrik.knowledge.KnowledgeService;
 import in.tekmaan.nagrik.persistence.entity.ServicePackEntity;
 import in.tekmaan.nagrik.persistence.entity.SessionEntity;
+import in.tekmaan.nagrik.persistence.entity.ConversationMessageEntity;
+import in.tekmaan.nagrik.persistence.repository.ConversationMessageRepository;
 import in.tekmaan.nagrik.persistence.repository.ServicePackRepository;
 import in.tekmaan.nagrik.persistence.repository.SessionRepository;
 import in.tekmaan.nagrik.persistence.repository.SourceChunkRepository;
@@ -60,6 +62,9 @@ class PostgresMigrationIntegrationTest {
     private SessionRepository sessionRepository;
 
     @Autowired
+    private ConversationMessageRepository messageRepository;
+
+    @Autowired
     private PlatformTransactionManager transactionManager;
 
     @Test
@@ -82,6 +87,11 @@ class PostgresMigrationIntegrationTest {
                     'sessions', 'conversation_messages', 'citizen_facts', 'fact_events',
                     'workflow_nodes', 'impact_evaluations', 'clarification_events',
                     'service_readiness_cases', 'audit_events', 'schema_migrations')
+                """).query(Long.class).single());
+        assertEquals(2, jdbc.sql("""
+                SELECT COUNT(*) FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'conversation_messages'
+                  AND column_name IN ('original_content', 'translation_status')
                 """).query(Long.class).single());
     }
 
@@ -110,6 +120,19 @@ class PostgresMigrationIntegrationTest {
         assertEquals(savedSession.getId(), loadedSession.getId());
         assertTrue(Duration.between(savedSession.getCreatedAt(), loadedSession.getCreatedAt()).abs()
                 .compareTo(Duration.ofMillis(1)) < 0);
+
+        ConversationMessageEntity message = new ConversationMessageEntity();
+        message.setSessionId(savedSession.getId());
+        message.setSender("ASSISTANT");
+        message.setContent("नमस्ते");
+        message.setOriginalContent("Hello");
+        message.setTranslationStatus("TRANSLATED");
+        message.setLanguageCode("hi-IN");
+        ConversationMessageEntity savedMessage = messageRepository.save(message);
+        ConversationMessageEntity loadedMessage = messageRepository.findById(savedMessage.getId()).orElseThrow();
+        assertEquals("नमस्ते", loadedMessage.getContent());
+        assertEquals("Hello", loadedMessage.getOriginalContent());
+        assertEquals("TRANSLATED", loadedMessage.getTranslationStatus());
 
         String rollbackKey = "postgres-rollback-" + UUID.randomUUID();
         TransactionTemplate transaction = new TransactionTemplate(transactionManager);

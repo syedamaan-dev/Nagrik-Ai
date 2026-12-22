@@ -22,6 +22,7 @@ import type {
   ImpactEvaluationResult,
   SessionSnapshot,
 } from "@/lib/types";
+import { SUPPORTED_LANGUAGES, useLanguage } from "@/lib/i18n";
 
 const STATE_BADGE: Record<FactState, string> = {
   UNOBSERVED: "bg-slate-100 text-slate-600 border-slate-200",
@@ -33,21 +34,12 @@ const STATE_BADGE: Record<FactState, string> = {
   UNSUPPORTED: "bg-red-100 text-red-900 border-red-300",
 };
 
-const LANGUAGES = [
-  { code: "en-IN", label: "English (India)" },
-  { code: "hi-IN", label: "Hindi (हिन्दी)" },
-  { code: "te-IN", label: "Telugu (తెలుగు)" },
-  { code: "ta-IN", label: "Tamil (தமிழ்)" },
-  { code: "bn-IN", label: "Bengali (বাংলা)" },
-  { code: "mr-IN", label: "Marathi (मराठी)" },
-];
-
 export default function CitizenJourneyPage() {
+  const { language, setLanguage, t, hydrated } = useLanguage();
   const [snapshot, setSnapshot] = useState<SessionSnapshot | null>(null);
   const [latestEval, setLatestEval] = useState<ImpactEvaluationResult | null>(
     null
   );
-  const [language, setLanguage] = useState("en-IN");
   const [inputText, setInputText] = useState("");
   const [loading, setLoading] = useState(false);
   const [initializing, setInitializing] = useState(true);
@@ -60,6 +52,8 @@ export default function CitizenJourneyPage() {
     "jig" | "checklist" | "case" | "history"
   >("jig");
   const [stringDrafts, setStringDrafts] = useState<Record<string, string>>({});
+  const [languageUpdating, setLanguageUpdating] = useState(false);
+  const [showOriginalMessages, setShowOriginalMessages] = useState<Record<string, boolean>>({});
 
   const DEMO_SCENARIOS = [
     {
@@ -81,7 +75,7 @@ export default function CitizenJourneyPage() {
   ];
 
   const handleRunScenario = async (text: string) => {
-    if (!snapshot || loading) return;
+    if (!snapshot || loading || languageUpdating) return;
     setLoading(true);
     setError(null);
     setNotice(null);
@@ -109,6 +103,8 @@ export default function CitizenJourneyPage() {
     const snap = await nagrikApi.getSnapshot(sessionId);
     setSnapshot(snap);
     setLatestEval(snap.latestImpactEvaluation ?? null);
+    window.sessionStorage.setItem("nagrik.sessionId", sessionId);
+    return snap;
   }, []);
 
   const startNewSession = useCallback(async () => {
@@ -117,6 +113,7 @@ export default function CitizenJourneyPage() {
     setNotice(null);
     try {
       const session = await nagrikApi.createSession(language, "WEB_VOICE");
+      window.sessionStorage.setItem("nagrik.sessionId", session.id);
       await loadSnapshot(session.id);
     } catch (e) {
       const recoveryHint =
@@ -131,13 +128,84 @@ export default function CitizenJourneyPage() {
     }
   }, [language, loadSnapshot]);
 
+  const restoreOrCreateSession = useCallback(async () => {
+    setInitializing(true);
+    setError(null);
+    try {
+      const storedSessionId = window.sessionStorage.getItem("nagrik.sessionId");
+      if (storedSessionId) {
+        try {
+          const restored = await loadSnapshot(storedSessionId);
+          const restoredLanguage = SUPPORTED_LANGUAGES.some(
+            (item) => item.code === restored.session.preferredLanguage
+          )
+            ? (restored.session.preferredLanguage as typeof language)
+            : "en-IN";
+          setLanguage(restoredLanguage);
+          return;
+        } catch (restoreError) {
+          if (!(restoreError instanceof Error) || !restoreError.message.includes("API 404")) {
+            throw restoreError;
+          }
+          window.sessionStorage.removeItem("nagrik.sessionId");
+        }
+      }
+      const session = await nagrikApi.createSession(language, "WEB_VOICE");
+      window.sessionStorage.setItem("nagrik.sessionId", session.id);
+      await loadSnapshot(session.id);
+    } catch (e) {
+      const recoveryHint =
+        process.env.NODE_ENV === "production"
+          ? "Check that the deployment API service is available and click Retry."
+          : "Start the backend at http://localhost:8080 and click Retry.";
+      setError(
+        `Could not connect to the NAGRIK Spring Boot backend (${(e as Error).message}). ${recoveryHint}`
+      );
+    } finally {
+      setInitializing(false);
+    }
+  }, [language, loadSnapshot, setLanguage]);
+
   useEffect(() => {
-    void startNewSession();
+    if (hydrated) void restoreOrCreateSession();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [hydrated]);
+
+  useEffect(() => {
+    if (!snapshot || snapshot.session.preferredLanguage === language) return;
+    let active = true;
+    setLanguageUpdating(true);
+    nagrikApi.updatePreferredLanguage(snapshot.session.id, language)
+      .then((updatedSession) => {
+        if (active) {
+          setSnapshot((current) =>
+            current?.session.id === updatedSession.id
+              ? { ...current, session: updatedSession }
+              : current
+          );
+        }
+      })
+      .catch((e: unknown) => {
+        if (active) {
+          setError((e as Error).message);
+          const previousLanguage = SUPPORTED_LANGUAGES.some(
+            (item) => item.code === snapshot.session.preferredLanguage
+          )
+            ? (snapshot.session.preferredLanguage as typeof language)
+            : "en-IN";
+          setLanguage(previousLanguage);
+        }
+      })
+      .finally(() => {
+        if (active) setLanguageUpdating(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [language, setLanguage, snapshot]);
 
   const handleSendText = async () => {
-    if (!snapshot || !inputText.trim() || loading) return;
+    if (!snapshot || !inputText.trim() || loading || languageUpdating) return;
     setLoading(true);
     setError(null);
     setNotice(null);
@@ -292,6 +360,14 @@ export default function CitizenJourneyPage() {
     }
   };
 
+  const localizeDocumentReason = (reason: string) => {
+    const verification = /^Document requirement rule is (.+); human verification required\.$/.exec(reason);
+    if (verification) {
+      return `${t("Document requirement rule is")} ${t(verification[1])}; ${t("human verification required.")}`;
+    }
+    return t(reason);
+  };
+
   const parsedCasePayload = (() => {
     if (!snapshot?.caseFile?.casePayloadJson) return null;
     try {
@@ -315,26 +391,31 @@ export default function CitizenJourneyPage() {
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div>
           <h1 className="text-lg font-bold text-nagrik-navy">
-            Citizen Voice Journey Workspace
+            {t("Citizen Voice Journey Workspace")}
           </h1>
           <p className="text-xs text-slate-500">
             Active Pack:{" "}
             {snapshot?.session.journeyKey
               ? `${snapshot.session.journeyKey}${snapshot.session.servicePackVersion ? ` v${snapshot.session.servicePackVersion}` : ""}`
-              : "Connecting..."}{" "}
+              : t("Connecting...")}{" "}
             ·{" "}
             {snapshot
               ? `Session ${snapshot.session.id.slice(0, 8)}`
-              : "Initializing..."}
+              : t("Initializing...")}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <select
             value={language}
-            onChange={(e) => setLanguage(e.target.value)}
+            onChange={(e) => {
+              const selected = SUPPORTED_LANGUAGES.find(
+                (item) => item.code === e.target.value
+              );
+              if (selected) setLanguage(selected.code);
+            }}
             className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-sm font-medium text-slate-800"
           >
-            {LANGUAGES.map((l) => (
+            {SUPPORTED_LANGUAGES.map((l) => (
               <option key={l.code} value={l.code}>
                 {l.label}
               </option>
@@ -342,11 +423,11 @@ export default function CitizenJourneyPage() {
           </select>
           <button
             onClick={() => void startNewSession()}
-            disabled={initializing || loading}
+            disabled={initializing || loading || languageUpdating}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >
             <RefreshCw className="h-3.5 w-3.5" />
-            New Session
+            {t("New Session")}
           </button>
         </div>
       </div>
@@ -360,7 +441,7 @@ export default function CitizenJourneyPage() {
             <button
               key={sc.label}
               type="button"
-              disabled={!snapshot || loading}
+              disabled={!snapshot || loading || languageUpdating}
               onClick={() => void handleRunScenario(sc.text)}
               className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-900 transition hover:bg-amber-100 disabled:opacity-50"
             >
@@ -378,7 +459,7 @@ export default function CitizenJourneyPage() {
             onClick={() => void startNewSession()}
             className="rounded-md bg-rose-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-rose-800"
           >
-            Retry
+            {t("Retry")}
           </button>
         </div>
       )}
@@ -405,7 +486,7 @@ export default function CitizenJourneyPage() {
           <div className="flex max-h-[420px] flex-1 flex-col gap-3 overflow-y-auto p-4">
             {initializing && (
               <div className="text-center text-sm text-slate-500">
-                Initializing decision-safe session...
+                {t("Initializing decision-safe session...")}
               </div>
             )}
             {snapshot?.messages.map((msg) => (
@@ -431,7 +512,36 @@ export default function CitizenJourneyPage() {
                     </button>
                   )}
                 </div>
-                <p className="whitespace-pre-line">{msg.content}</p>
+                {msg.translationStatus === "TRANSLATED" && (
+                  <p className="mb-1 text-[10px] font-semibold text-slate-500">
+                    {t("Machine-translated explanation; check the original or cited source before relying on it.")}
+                  </p>
+                )}
+                {msg.translationStatus &&
+                  !["ORIGINAL", "LOCALIZED", "TRANSLATED"].includes(msg.translationStatus) && (
+                    <p className="mb-1 text-[10px] font-semibold text-amber-700">
+                      {t("Translation unavailable; showing the original response.")} ({msg.translationStatus})
+                    </p>
+                  )}
+                <p className="whitespace-pre-line">
+                  {showOriginalMessages[msg.id] && msg.originalContent
+                    ? msg.originalContent
+                    : msg.content}
+                </p>
+                {msg.originalContent && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setShowOriginalMessages((current) => ({
+                        ...current,
+                        [msg.id]: !current[msg.id],
+                      }))
+                    }
+                    className="mt-1 text-[10px] font-semibold underline underline-offset-2"
+                  >
+                    {t(showOriginalMessages[msg.id] ? "Show translation" : "Show original")}
+                  </button>
+                )}
               </div>
             ))}
           </div>
@@ -444,14 +554,22 @@ export default function CitizenJourneyPage() {
                 className="mx-4 mb-3 rounded-xl border border-blue-200 bg-blue-50 p-3.5"
               >
                 <div className="text-[11px] font-bold uppercase tracking-wide text-nagrik-blue">
-                  Clarification needed
+                  {t("Clarification needed")}
                 </div>
-                <p className="mt-1 text-sm font-semibold text-slate-900">
-                  {clarification.questionText}
-                </p>
-                {clarification.impactSummary && (
-                  <p className="mt-0.5 text-xs text-slate-600">
-                    {clarification.impactSummary}
+                {language === "en-IN" ? (
+                  <>
+                    <p className="mt-1 text-sm font-semibold text-slate-900">
+                      {clarification.questionText}
+                    </p>
+                    {clarification.impactSummary && (
+                      <p className="mt-0.5 text-xs text-slate-600">
+                        {clarification.impactSummary}
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <p className="mt-1 text-xs text-slate-600">
+                    {t("See the translated question in the conversation above.")}
                   </p>
                 )}
                 <div className="mt-2.5 flex flex-wrap gap-2">
@@ -464,7 +582,7 @@ export default function CitizenJourneyPage() {
                       }
                       className="rounded-lg bg-nagrik-blue px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-nagrik-navy disabled:opacity-50"
                     >
-                      {option}
+                      {t(option)}
                     </button>
                   ))}
                 </div>
@@ -486,7 +604,7 @@ export default function CitizenJourneyPage() {
                     onClick={() => setLastTranscript(null)}
                     className="text-[10px] font-semibold text-slate-500 hover:text-slate-800"
                   >
-                    Dismiss
+                    {t("Dismiss")}
                   </button>
                 )}
               </div>
@@ -495,7 +613,7 @@ export default function CitizenJourneyPage() {
               <button
                 type="button"
                 onClick={() => void toggleRecording()}
-                disabled={!snapshot || loading}
+                disabled={!snapshot || loading || languageUpdating}
                 className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition ${
                   recording
                     ? "animate-pulse bg-rose-600 text-white"
@@ -514,8 +632,8 @@ export default function CitizenJourneyPage() {
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && void handleSendText()}
-                placeholder="Type request (English / Hindi / Hinglish)..."
-                disabled={!snapshot || loading}
+                placeholder={t("Type in English, Hindi, or Telugu...")}
+                disabled={!snapshot || loading || languageUpdating}
                 className="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-nagrik-blue focus:outline-none"
               />
               <button
@@ -525,6 +643,7 @@ export default function CitizenJourneyPage() {
                 className="flex h-10 items-center gap-1 rounded-xl bg-nagrik-navy px-4 text-sm font-semibold text-white transition hover:bg-nagrik-blue disabled:opacity-50"
               >
                 <Send className="h-4 w-4" />
+                <span className="sr-only">{t("Send")}</span>
               </button>
             </div>
           </div>
@@ -553,25 +672,25 @@ export default function CitizenJourneyPage() {
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <div className="text-xs font-bold text-slate-900">
-                          {fact.label}
+                          {t(fact.label)}
                           {fact.critical && (
                             <span className="ml-1 text-[10px] font-bold text-rose-600">
-                              *CRITICAL
+                              *{t("CRITICAL")}
                             </span>
                           )}
                         </div>
                         <div className="text-[10px] text-slate-500">
-                          Ref: {fact.sourceReference || "N/A"}
+                          {t("Ref")}: {fact.sourceReference || t("N/A")}
                         </div>
                       </div>
                       <span
                         className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${STATE_BADGE[fact.state]}`}
                       >
-                        {fact.state}
+                        {t(fact.state)}
                       </span>
                     </div>
                     <div className="mt-2 text-xs font-medium text-slate-800">
-                      Value:{" "}
+                      {t("Value")}:{" "}
                       <span className="font-semibold">
                         {fact.factValue || "—"}
                       </span>
@@ -601,7 +720,7 @@ export default function CitizenJourneyPage() {
                                 : "border-slate-300 bg-white text-slate-700 hover:border-nagrik-blue"
                             }`}
                           >
-                            {opt}
+                            {t(opt)}
                           </button>
                         ))
                       ) : (
@@ -615,13 +734,13 @@ export default function CitizenJourneyPage() {
                                 [fact.factKey]: e.target.value,
                               }))
                             }
-                            placeholder={`Enter ${fact.label.toLowerCase()}...`}
+                            placeholder={`${t("Enter")} ${t(fact.label).toLowerCase()}...`}
                             disabled={loading}
                             className="flex-1 rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] focus:border-nagrik-blue focus:outline-none"
                           />
                           <button
                             disabled={
-                              loading ||
+                              loading || languageUpdating ||
                               !(stringDrafts[fact.factKey] ?? fact.factValue ?? "").trim()
                             }
                             onClick={() =>
@@ -634,13 +753,13 @@ export default function CitizenJourneyPage() {
                             }
                             className="rounded border border-emerald-600 bg-emerald-600 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
                           >
-                            Confirm
+                            {t("Confirm")}
                           </button>
                         </div>
                       )}
                       {fact.critical && (
                         <button
-                          disabled={loading}
+                          disabled={loading || languageUpdating}
                           onClick={() =>
                             void handleFactAction(
                               fact,
@@ -651,7 +770,7 @@ export default function CitizenJourneyPage() {
                           }
                           className="rounded border border-rose-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-rose-700 hover:bg-rose-50"
                         >
-                          Flag Unsupported
+                          {t("Flag Unsupported")}
                         </button>
                       )}
                     </div>
@@ -665,10 +784,10 @@ export default function CitizenJourneyPage() {
           <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div className="flex flex-wrap gap-1 border-b border-slate-200 p-2">
               {[
-                { id: "jig", label: "JIG & Workflow", icon: GitBranch },
-                { id: "checklist", label: "Checklist", icon: ClipboardList },
-                { id: "case", label: "Case File", icon: FileText },
-                { id: "history", label: "Fact Events", icon: History },
+                { id: "jig", label: t("JIG & Workflow"), icon: GitBranch },
+                { id: "checklist", label: t("Checklist"), icon: ClipboardList },
+                { id: "case", label: t("Case File"), icon: FileText },
+                { id: "history", label: t("Fact Events"), icon: History },
               ].map((t) => (
                 <button
                   key={t.id}
@@ -702,20 +821,22 @@ export default function CitizenJourneyPage() {
                     >
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold uppercase tracking-wide text-slate-900">
-                          JIG Decision: {latestEval.decisionStatus}
+                          {t("JIG Decision")}: {t(latestEval.decisionStatus)}
                         </span>
                         <span className="text-[11px] font-semibold text-slate-700">
-                          Divergence:{" "}
+                          {t("Divergence:")}{" "}
                           {latestEval.materialDivergenceDetected ? "YES" : "NO"}
                         </span>
                       </div>
                       <p className="mt-1 text-xs text-slate-700">
-                        {latestEval.explanation}
+                        {language === "en-IN"
+                          ? latestEval.explanation
+                          : t("See the translated explanation in the conversation above.")}
                       </p>
                       {latestEval.decisionStatus === "STOPPED_AND_REFERRED" && (
                         <div className="mt-2.5 space-y-1.5 border-t border-rose-200 pt-2 text-[11px] text-slate-800">
                           <div>
-                            <strong>Readiness Notice:</strong> NAGRIK has{" "}
+                            <strong>{t("Readiness Notice:")}</strong> NAGRIK has{" "}
                             <strong>NOT</strong> approved or rejected eligibility.
                             Dependent steps are contained until authoritative
                             verification is available.
@@ -723,33 +844,95 @@ export default function CitizenJourneyPage() {
                           {latestEval.containedRuleKeys &&
                             latestEval.containedRuleKeys.length > 0 && (
                               <div>
-                                <strong>Pending / Conflicting Rules:</strong>{" "}
+                                <strong>{t("Pending / Conflicting Rules:")}</strong>{" "}
                                 <span className="font-mono text-[10px]">
                                   {latestEval.containedRuleKeys.join(", ")}
                                 </span>
                               </div>
                             )}
                           <div>
-                            <strong>Independent Steps Still Available:</strong>{" "}
+                            <strong>{t("Independent Steps Still Available:")}</strong>{" "}
                             <span className="font-mono text-[10px]">
                               {latestEval.runnableNodeKeys.join(", ") || "None"}
                             </span>
                           </div>
                           {latestEval.citations && latestEval.citations.length > 0 && (
                             <div>
-                              <strong>Source Citations Preserved:</strong>{" "}
+                              <strong>{t("Source Citations Preserved:")}</strong>{" "}
                               {latestEval.citations.length} trace link(s)
                             </div>
+                          )}
+                          {latestEval.citations && latestEval.citations.length > 0 && (
+                            <ul className="mt-2 space-y-1 border-t border-rose-200 pt-2">
+                              {latestEval.citations.map((citation, index) => (
+                                <li key={`${citation.sourceId || "source"}-${index}`}>
+                                  {citation.sourceUrl?.startsWith("https://") ? (
+                                    <a
+                                      href={citation.sourceUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="font-semibold text-blue-800 underline"
+                                    >
+                                      {citation.sourceTitle || citation.sourceId || t("Official source")}
+                                    </a>
+                                  ) : (
+                                    <span className="font-semibold">
+                                      {citation.sourceTitle || citation.sourceId || t("Source")}
+                                    </span>
+                                  )}
+                                  {citation.sectionRef && ` · ${citation.sectionRef}`}
+                                  {citation.excerpt && (
+                                    <p className="mt-0.5 text-[10px] font-normal">
+                                      {citation.excerpt}
+                                    </p>
+                                  )}
+                                </li>
+                              ))}
+                            </ul>
                           )}
                         </div>
                       )}
                     </div>
                   )}
+                  {latestEval?.decisionStatus !== "STOPPED_AND_REFERRED" &&
+                    latestEval?.citations && latestEval.citations.length > 0 && (
+                      <div className="rounded-xl border border-slate-200 p-3">
+                        <h3 className="text-xs font-bold uppercase tracking-wide text-slate-600">
+                          {t("Evidence sources")}
+                        </h3>
+                        <ul className="mt-2 space-y-2 text-xs">
+                          {latestEval.citations.map((citation, index) => (
+                            <li key={`${citation.sourceId || "source"}-${index}`}>
+                              {citation.sourceUrl?.startsWith("https://") ? (
+                                <a
+                                  href={citation.sourceUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="font-semibold text-blue-800 underline"
+                                >
+                                  {citation.sourceTitle || citation.sourceId || t("Official source")}
+                                </a>
+                              ) : (
+                                <span className="font-semibold">
+                                  {citation.sourceTitle || citation.sourceId || t("Source")}
+                                </span>
+                              )}
+                              {citation.sectionRef && ` · ${citation.sectionRef}`}
+                              {citation.excerpt && (
+                                <p className="mt-0.5 text-[11px] text-slate-600">
+                                  {citation.excerpt}
+                                </p>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
 
                   {/* Workflow Containment */}
                   <div>
                     <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">
-                      Selective Workflow Containment
+                      {t("Selective Workflow Containment")}
                     </h3>
                     <div className="space-y-2">
                       {snapshot?.workflowNodes.map((node) => (
@@ -777,7 +960,7 @@ export default function CitizenJourneyPage() {
                                   : "bg-amber-100 text-amber-800"
                             }`}
                           >
-                            {node.status}
+                            {t(node.status)}
                           </span>
                         </div>
                       ))}
@@ -788,16 +971,16 @@ export default function CitizenJourneyPage() {
                   {latestEval && latestEval.scenarios.length > 0 && (
                     <div>
                       <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">
-                        Counterfactual Outcome Signatures (
+                        {t("Counterfactual Outcome Signatures")} (
                         {latestEval.scenarios.length})
                       </h3>
                       <div className="max-h-52 overflow-y-auto rounded-xl border border-slate-200">
                         <table className="w-full text-left text-xs">
                           <thead className="bg-slate-50 text-[10px] uppercase text-slate-500">
                             <tr>
-                              <th className="px-3 py-2">Alternative</th>
-                              <th className="px-3 py-2">Pathway</th>
-                              <th className="px-3 py-2">Docs</th>
+                              <th className="px-3 py-2">{t("Alternative")}</th>
+                              <th className="px-3 py-2">{t("Pathway")}</th>
+                              <th className="px-3 py-2">{t("Docs")}</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100">
@@ -825,23 +1008,42 @@ export default function CitizenJourneyPage() {
               {activeTab === "checklist" && (
                 <div className="space-y-3">
                   <div className="text-xs font-semibold text-slate-600">
-                    Pathway:{" "}
+                    {t("Pathway")}:{" "}
                     <span className="font-mono text-nagrik-navy">
                       {latestEval?.resolvedSignature.pathway || "—"}
                     </span>
                   </div>
                   <ul className="space-y-2">
-                    {(latestEval?.resolvedSignature.documentChecklist || []).map(
+                    {(latestEval?.resolvedSignature.evaluatedDocuments || []).map(
                       (doc) => (
                         <li
-                          key={doc}
-                          className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800"
+                          key={doc.documentKey}
+                          className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800"
                         >
-                          <CheckCircle2 className="h-4 w-4 shrink-0 text-nagrik-emerald" />
-                          <span>{doc}</span>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold">{t(doc.title)}</span>
+                            <span className="shrink-0 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-bold">
+                              {t(doc.status)}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-[11px] text-slate-600">
+                            {localizeDocumentReason(doc.reason)}
+                          </p>
+                          {doc.sourceReference && (
+                            <p className="mt-1 text-[10px] text-slate-500">
+                              {t("Ref")}: {doc.sourceReference}
+                            </p>
+                          )}
                         </li>
                       )
                     )}
+                    {!latestEval?.resolvedSignature.evaluatedDocuments?.length &&
+                      (latestEval?.resolvedSignature.documentChecklist || []).map((doc) => (
+                        <li key={doc} className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800">
+                          <CheckCircle2 className="mr-2 inline h-4 w-4 text-nagrik-emerald" />
+                          {doc}
+                        </li>
+                      ))}
                   </ul>
                   {latestEval?.syntheticPack && (
                     <p className="text-[11px] text-amber-800">
@@ -852,15 +1054,34 @@ export default function CitizenJourneyPage() {
               )}
 
               {activeTab === "case" && (
-                <div className="space-y-3">
+                <div id="case-printable" className="space-y-3">
                   <div className="flex items-center justify-between">
                     <div className="text-sm font-bold text-nagrik-navy">
-                      {snapshot?.caseFile?.caseReference || "Draft Case File"}
+                      {snapshot?.caseFile?.caseReference || t("Draft Case File")}
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      className="no-print rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      {t("Print readiness report")}
+                    </button>
                     <span className="rounded-md bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-nagrik-blue">
-                      {snapshot?.caseFile?.readinessStatus || "DRAFT"}
+                      {snapshot?.caseFile?.readinessStatus || t("DRAFT")}
                     </span>
                   </div>
+                  {latestEval && (
+                    <div className="rounded-lg border border-slate-200 bg-white p-3 text-xs">
+                      <strong>{t("JIG Decision")}:</strong> {t(latestEval.decisionStatus)}
+                      <p className="mt-1 text-slate-700">
+                        {language === "en-IN"
+                          ? latestEval.explanation
+                          : snapshot?.messages
+                              .filter((message) => message.sender === "ASSISTANT")
+                              .at(-1)?.content || t("See the translated explanation in the conversation above.")}
+                      </p>
+                    </div>
+                  )}
                   {snapshot?.caseFile?.referralNote && (
                     <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-900">
                       {snapshot.caseFile.referralNote}
@@ -868,7 +1089,7 @@ export default function CitizenJourneyPage() {
                   )}
                   <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
                     <div className="mb-1.5 text-[11px] font-bold uppercase text-slate-500">
-                      Mock Application Summary (Read-Only, Never Submitted)
+                      {t("Mock Application Summary (Read-Only, Never Submitted)")}
                     </div>
                     <dl className="grid gap-1.5 text-xs sm:grid-cols-2">
                       {Object.entries(
@@ -883,9 +1104,51 @@ export default function CitizenJourneyPage() {
                       ))}
                     </dl>
                   </div>
+                  {latestEval?.resolvedSignature.evaluatedDocuments &&
+                    latestEval.resolvedSignature.evaluatedDocuments.length > 0 && (
+                      <div className="rounded-lg border border-slate-200 p-3">
+                        <h3 className="text-[11px] font-bold uppercase text-slate-600">
+                          {t("Document checklist and conditions")}
+                        </h3>
+                        <ul className="mt-2 space-y-1.5 text-xs">
+                          {latestEval.resolvedSignature.evaluatedDocuments.map((doc) => (
+                            <li key={doc.documentKey}>
+                              <strong>{t(doc.title)}</strong> — {t(doc.status)}: {localizeDocumentReason(doc.reason)}
+                              {doc.sourceReference && ` (${t("Ref")}: ${doc.sourceReference})`}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                   <p className="text-[11px] text-slate-500">
                     {snapshot?.caseFile?.safetyDisclaimer}
                   </p>
+                  {latestEval?.citations && latestEval.citations.length > 0 && (
+                    <div className="rounded-lg border border-slate-200 p-3">
+                      <h3 className="text-[11px] font-bold uppercase text-slate-600">
+                        {t("Evidence sources")}
+                      </h3>
+                      <ul className="mt-1 space-y-1 text-xs">
+                        {latestEval.citations.map((citation, index) => (
+                          <li key={`${citation.sourceId || "source"}-${index}`}>
+                            {citation.sourceUrl?.startsWith("https://") ? (
+                              <a
+                                href={citation.sourceUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-blue-800 underline"
+                              >
+                                {citation.sourceTitle || citation.sourceId || t("Official source")}
+                              </a>
+                            ) : (
+                              citation.sourceTitle || citation.sourceId || t("Source")
+                            )}
+                            {citation.sectionRef && ` · ${citation.sectionRef}`}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -893,7 +1156,7 @@ export default function CitizenJourneyPage() {
                 <div className="max-h-64 space-y-2 overflow-y-auto">
                   {snapshot?.factEvents.length === 0 && (
                     <div className="text-xs text-slate-500">
-                      No fact events recorded yet.
+                      {t("No fact events recorded yet.")}
                     </div>
                   )}
                   {snapshot?.factEvents.map((ev) => (

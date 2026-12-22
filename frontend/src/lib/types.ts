@@ -32,6 +32,8 @@ export interface ConversationMessage {
   modality: "VOICE" | "TEXT" | "ACTION";
   content: string;
   originalTranscript?: string | null;
+  originalContent?: string | null;
+  translationStatus?: string | null;
   languageCode?: string | null;
   sttProvider?: string | null;
   citationsJson?: string;
@@ -83,6 +85,17 @@ export interface OutputSignature {
   documentChecklist: string[];
   mockApplicationFields: Record<string, string>;
   nextPermittedAction: string;
+  evaluatedDocuments?: EvaluatedDocument[];
+  citations?: SourceCitation[];
+}
+
+export interface EvaluatedDocument {
+  documentKey: string;
+  title: string;
+  status: string;
+  reason: string;
+  sourceReference?: string | null;
+  citation?: SourceCitation | null;
 }
 
 export interface ScenarioOutcome {

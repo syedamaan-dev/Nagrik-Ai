@@ -16,6 +16,7 @@ import in.tekmaan.nagrik.persistence.entity.*;
 import in.tekmaan.nagrik.persistence.repository.*;
 import in.tekmaan.nagrik.safety.SafetyPolicy;
 import in.tekmaan.nagrik.speech.SpeechProvider;
+import in.tekmaan.nagrik.translation.SarvamTranslationService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,6 +43,7 @@ public class ConversationService {
     private final AuditService auditService;
     private final ObjectMapper objectMapper;
     private final in.tekmaan.nagrik.config.NagrikProperties properties;
+    private final SarvamTranslationService translationService;
 
     public ConversationService(
             SessionRepository sessionRepo,
@@ -60,7 +62,8 @@ public class ConversationService {
             CaseFileService caseFileService,
             AuditService auditService,
             ObjectMapper objectMapper,
-            in.tekmaan.nagrik.config.NagrikProperties properties
+            in.tekmaan.nagrik.config.NagrikProperties properties,
+            SarvamTranslationService translationService
     ) {
         this.sessionRepo = sessionRepo;
         this.messageRepo = messageRepo;
@@ -79,6 +82,7 @@ public class ConversationService {
         this.auditService = auditService;
         this.objectMapper = objectMapper;
         this.properties = properties;
+        this.translationService = translationService;
     }
 
     @Transactional
@@ -102,7 +106,7 @@ public class ConversationService {
         session.setServicePackId(boundPack.getId());
         session.setServicePackVersion(boundPack.getVersion());
         session.setJourneyKey(spec.journeyKey());
-        session.setPreferredLanguage(preferredLanguage != null && !preferredLanguage.isBlank() ? preferredLanguage : "en-IN");
+        session.setPreferredLanguage(normalizeSupportedLanguage(preferredLanguage));
         session.setChannel(channel != null && !channel.isBlank() ? channel : "WEB_VOICE");
         session.setCitizenDisplayName(citizenName);
         session.setStatus("ACTIVE");
@@ -156,13 +160,35 @@ public class ConversationService {
         welcome.setSender("ASSISTANT");
         welcome.setModality("TEXT");
         welcome.setLanguageCode(session.getPreferredLanguage());
-        welcome.setContent("Namaste! I am NAGRIK, your decision-safe service preparation assistant. Tell me by voice or text which certificate you are preparing for. Before locking any checklist, I will check whether any missing detail changes the outcome.");
+        String welcomeEnglish = "Namaste! I am NAGRIK, your decision-safe service preparation assistant. Tell me by voice or text which certificate you are preparing for. Before locking any checklist, I will check whether any missing detail changes the outcome.";
+        welcome.setContent(localizedWelcome(session.getPreferredLanguage(), welcomeEnglish));
+        if (!"en-IN".equals(session.getPreferredLanguage())) {
+            welcome.setOriginalContent(welcomeEnglish);
+            welcome.setTranslationStatus("LOCALIZED");
+        }
         messageRepo.save(welcome);
 
         auditService.record(session.getId(), "CITIZEN", "CITIZEN", "SESSION", "CREATED", "SESSION", session.getId().toString(),
                 Map.of("language", session.getPreferredLanguage(), "channel", session.getChannel()));
 
-        evaluateAndPersistImpact(session, "SESSION_INITIALIZED");
+        ImpactEvaluationResult initialEvaluation = evaluateAndPersistImpact(session, "SESSION_INITIALIZED");
+        if (initialEvaluation.minimumClarification() != null) {
+            String initialQuestion = initialEvaluation.minimumClarification().questionText()
+                    + "\nWhy this matters: " + initialEvaluation.minimumClarification().impactSummary();
+            saveAssistantMessage(session.getId(), initialQuestion, session.getPreferredLanguage(), List.of());
+        }
+        return session;
+    }
+
+    @Transactional
+    public SessionEntity updatePreferredLanguage(UUID sessionId, String preferredLanguage) {
+        SessionEntity session = getSession(sessionId);
+        String language = normalizeSupportedLanguage(preferredLanguage);
+        session.setPreferredLanguage(language);
+        session.setUpdatedAt(Instant.now());
+        session = sessionRepo.save(session);
+        auditService.record(sessionId, "CITIZEN", "CITIZEN", "SESSION", "LANGUAGE_CHANGED",
+                "SESSION", sessionId.toString(), Map.of("language", language));
         return session;
     }
 
@@ -199,10 +225,12 @@ public class ConversationService {
 
         // Bounded, service-pack-aware semantic extraction (NEVER marks CONFIRMED)
         JourneySpecDefinition activeSpec = loadSessionSpec(session);
-        GeminiSemanticService.ExtractionResponse extraction = geminiService.extractCandidateFacts(
-                text,
-                ConversationFactCatalog.withSupplementalFacts(activeSpec)
-        );
+        JourneySpecDefinition extractionSpec = ConversationFactCatalog.withSupplementalFacts(activeSpec);
+        GeminiSemanticService.ExtractionResponse deterministic =
+                geminiService.extractDeterministicCandidateFacts(text, extractionSpec);
+        GeminiSemanticService.ExtractionResponse extraction = shouldUseDeterministicFastPath(text, deterministic)
+                ? deterministic
+                : geminiService.extractCandidateFacts(text, extractionSpec);
         for (GeminiSemanticService.ExtractedFact ef : extraction.facts()) {
             applyExtractedFact(sessionId, ef);
         }
@@ -823,10 +851,74 @@ public class ConversationService {
         msg.setSessionId(sessionId);
         msg.setSender("ASSISTANT");
         msg.setModality("TEXT");
-        msg.setLanguageCode(lang);
-        msg.setContent(content);
+        String responseLanguage = normalizeSupportedLanguage(lang);
+        SarvamTranslationService.TranslationResult translated =
+                translationService.translateAssistantText(content, responseLanguage, "modern-colloquial");
+        msg.setLanguageCode(responseLanguage);
+        msg.setContent(translated.text());
+        msg.setOriginalContent(translated.originalText());
+        msg.setTranslationStatus(translated.status());
         msg.setCitationsJson(toJson(citations));
         return messageRepo.save(msg);
+    }
+
+    private String normalizeSupportedLanguage(String language) {
+        if (language == null || language.isBlank()) {
+            return "en-IN";
+        }
+        return switch (language.trim()) {
+            case "en-IN", "hi-IN", "te-IN" -> language.trim();
+            default -> throw new ApiException(HttpStatus.BAD_REQUEST, "UNSUPPORTED_LANGUAGE",
+                    "Unsupported language. Choose en-IN, hi-IN, or te-IN.");
+        };
+    }
+
+    private String localizedWelcome(String language, String english) {
+        return switch (language) {
+            case "hi-IN" -> "नमस्ते! मैं NAGRIK हूँ, आपका निर्णय-सुरक्षित सेवा तैयारी सहायक। बताइए कि आप किस प्रमाणपत्र की तैयारी कर रहे हैं—आप बोल सकते हैं या लिख सकते हैं। कोई भी चेकलिस्ट तय करने से पहले, मैं जाँचूँगा कि क्या कोई जानकारी परिणाम बदल सकती है।";
+            case "te-IN" -> "నమస్తే! నేను NAGRIK, సేవా దరఖాస్తుకు సురక్షితంగా సిద్ధం కావడంలో సహాయపడతాను. మీరు ఏ ధృవపత్రం కోసం సిద్ధమవుతున్నారో వాయిస్‌లో లేదా టెక్స్ట్‌లో చెప్పండి. చెక్‌లిస్ట్‌ను ఖరారు చేసే ముందు, ఏదైనా సమాచారం ఫలితాన్ని మార్చుతుందో నేను పరిశీలిస్తాను.";
+            default -> english;
+        };
+    }
+
+    private boolean shouldUseDeterministicFastPath(
+            String text,
+            GeminiSemanticService.ExtractionResponse deterministic
+    ) {
+        if (deterministic.facts().isEmpty()) {
+            String lower = text.toLowerCase(Locale.ROOT);
+            return text.length() <= 300 && containsAny(lower,
+                    "what documents", "which documents", "documents required", "how to apply",
+                    "scholarship application", "epass", "e-pass", "post-matric scholarship",
+                    "ఏ పత్రాలు", "ఏ డాక్యుమెంట్లు", "దరఖాస్తు ఎలా", "పోస్ట్ మెట్రిక్", "స్కాలర్‌షిప్",
+                    "दस्तावेज़", "छात्रवृत्ति", "कैसे आवेदन", "कौन से कागज़");
+        }
+        boolean onlyReportedIncome = deterministic.facts().stream()
+                .allMatch(fact -> ConversationFactCatalog.REPORTED_INCOME_AMOUNT.equals(fact.factKey())
+                        || ConversationFactCatalog.REPORTED_INCOME_PERIOD.equals(fact.factKey()));
+        if (!onlyReportedIncome) {
+            return true;
+        }
+        String lower = text.toLowerCase(Locale.ROOT);
+        if (containsAny(lower, "my name", "my category", "my caste", "i am", "i have",
+                "मेरी श्रेणी", "मेरी जाति", "मैं", "आधार", "बैंक", "पासबुक", "मोबाइल",
+                "నా వర్గం", "నా కేటగిరి", "నేను", "నాకు", "ఆధార్", "బ్యాంకు",
+                "పాస్‌బుక్", "మొబైల్", "కోర్సు", "ప్రవేశం", "చదువు")) {
+            return false;
+        }
+        return !java.util.regex.Pattern.compile("(?<![\\p{L}\\p{N}])(?:sc|st|bc|ebc)(?![\\p{L}\\p{N}])",
+                        java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE)
+                .matcher(lower)
+                .find();
+    }
+
+    private boolean containsAny(String text, String... phrases) {
+        for (String phrase : phrases) {
+            if (text.contains(phrase)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private String toJson(Object obj) {

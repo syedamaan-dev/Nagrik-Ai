@@ -70,6 +70,14 @@ public class CitizenController {
         return conversationService.createSession(lang, channel, name, packKey, packVersion);
     }
 
+    @PatchMapping("/sessions/{sessionId}/language")
+    public SessionEntity updatePreferredLanguage(
+            @PathVariable UUID sessionId,
+            @Valid @RequestBody ApiDtos.UpdatePreferredLanguageRequest req
+    ) {
+        return conversationService.updatePreferredLanguage(sessionId, req.preferredLanguage());
+    }
+
     @GetMapping("/sessions/{sessionId}")
     public Map<String, Object> getSessionSnapshot(@PathVariable UUID sessionId) {
         SessionEntity session = conversationService.getSession(sessionId);

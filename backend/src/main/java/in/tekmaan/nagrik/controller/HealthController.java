@@ -3,6 +3,7 @@ package in.tekmaan.nagrik.controller;
 import in.tekmaan.nagrik.config.NagrikProperties;
 import in.tekmaan.nagrik.gemini.GeminiSemanticService;
 import in.tekmaan.nagrik.speech.SpeechProvider;
+import in.tekmaan.nagrik.translation.SarvamTranslationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
@@ -25,17 +26,20 @@ public class HealthController {
     private final JdbcClient jdbcClient;
     private final GeminiSemanticService geminiService;
     private final SpeechProvider speechProvider;
+    private final SarvamTranslationService translationService;
 
     public HealthController(
             NagrikProperties properties,
             JdbcClient jdbcClient,
             GeminiSemanticService geminiService,
-            SpeechProvider speechProvider
+            SpeechProvider speechProvider,
+            SarvamTranslationService translationService
     ) {
         this.properties = properties;
         this.jdbcClient = jdbcClient;
         this.geminiService = geminiService;
         this.speechProvider = speechProvider;
+        this.translationService = translationService;
     }
 
     @GetMapping("/health")
@@ -50,6 +54,13 @@ public class HealthController {
         integrations.put("sarvamStatus", speechProvider.getLastStatus());
         if (speechProvider.getLastMessage() != null) {
             integrations.put("sarvamMessage", speechProvider.getLastMessage());
+        }
+        integrations.put("sarvamTranslationStatus", translationService.getLastStatus());
+        if (translationService.getLastMessage() != null) {
+            integrations.put("sarvamTranslationMessage", translationService.getLastMessage());
+        }
+        if (translationService.getLastCheckedAt() != null) {
+            integrations.put("sarvamTranslationLastCheckedAt", translationService.getLastCheckedAt());
         }
         integrations.put("geminiConfigured", geminiConfigured);
         integrations.put("geminiStatus", geminiService.getLastStatus());

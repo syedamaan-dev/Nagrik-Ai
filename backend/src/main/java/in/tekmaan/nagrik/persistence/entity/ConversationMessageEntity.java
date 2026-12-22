@@ -10,6 +10,8 @@ public class ConversationMessageEntity {
     private String modality = "TEXT";
     private String content;
     private String originalTranscript;
+    private String originalContent;
+    private String translationStatus = "ORIGINAL";
     private String languageCode;
     private String sttProvider;
     private String citationsJson = "[]";
@@ -27,6 +29,10 @@ public class ConversationMessageEntity {
     public void setContent(String content) { this.content = content; }
     public String getOriginalTranscript() { return originalTranscript; }
     public void setOriginalTranscript(String originalTranscript) { this.originalTranscript = originalTranscript; }
+    public String getOriginalContent() { return originalContent; }
+    public void setOriginalContent(String originalContent) { this.originalContent = originalContent; }
+    public String getTranslationStatus() { return translationStatus; }
+    public void setTranslationStatus(String translationStatus) { this.translationStatus = translationStatus; }
     public String getLanguageCode() { return languageCode; }
     public void setLanguageCode(String languageCode) { this.languageCode = languageCode; }
     public String getSttProvider() { return sttProvider; }

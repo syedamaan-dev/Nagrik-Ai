@@ -41,8 +41,8 @@ public class GeminiSemanticService {
 
     public static final String DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com";
     public static final String DEFAULT_MODEL = "gemini-3.8-flash";
-    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(3);
-    private static final Duration READ_TIMEOUT = Duration.ofSeconds(8);
+    private static final Duration CONNECT_TIMEOUT = Duration.ofMillis(700);
+    private static final Duration READ_TIMEOUT = Duration.ofMillis(1500);
 
     private static final Set<String> DEFAULT_FACT_KEYS = Set.of(
             "service_type", "application_mode", "income_source", "locality_type", "applicant_full_name"
@@ -231,6 +231,22 @@ public class GeminiSemanticService {
                     "Gemini API returned an invalid or unreadable response; fell back to deterministic extraction."
             );
         }
+    }
+
+    public ExtractionResponse extractDeterministicCandidateFacts(
+            String utterance,
+            JourneySpecDefinition activeSpec
+    ) {
+        if (utterance == null || utterance.isBlank()) {
+            return new ExtractionResponse(false, "NO_INPUT", List.of(), "Empty utterance; no facts extracted.");
+        }
+        if (activeSpec == null || activeSpec.facts() == null || activeSpec.facts().isEmpty()) {
+            return new ExtractionResponse(false, "NO_ACTIVE_SERVICE_PACK", List.of(),
+                    "No active service-pack specification supplied; semantic extraction aborted.");
+        }
+        return new ExtractionResponse(false, "DETERMINISTIC_FAST_PATH",
+                heuristicExtract(utterance, activeSpec),
+                "Deterministic candidate extraction used; critical facts still require citizen confirmation.");
     }
 
     private void recordOutcome(String status, String message) {
@@ -446,8 +462,7 @@ public class GeminiSemanticService {
                     continue;
                 }
                 List<String> matched = def.allowedValues().stream()
-                        .filter(val -> t.contains(val.toLowerCase(Locale.ROOT).replace('_', ' '))
-                                || t.contains(val.toLowerCase(Locale.ROOT)))
+                        .filter(val -> mentionsDeclaredOption(t, val))
                         .toList();
                 if (matched.size() > 1) {
                     facts.add(new ExtractedFact(def.factKey(), null, FactState.CONFLICTING,
@@ -503,12 +518,23 @@ public class GeminiSemanticService {
     private List<ExtractedFact> extractReportedIncomeContext(String utterance) {
         List<ExtractedFact> facts = new ArrayList<>();
         List<String> amounts = new ArrayList<>();
-        String incomeAmountPattern = "(?iu)(?:income|salary|earnings?|aamdani|kamai|आय|वेतन|कमाई)"
-                + "\\s*(?:is|of|hai|है|:|=)?\\s*(?:₹|rs\\.?|rupees?|रुपये|रु\\.?)?\\s*"
+        String incomeAmountPattern = "(?iu)(?:income|salary|earnings?|aamdani|kamai|आय|वेतन|कमाई|ఆదాయం|జీతం|ఆర్జన)"
+                + "\\s*(?:is|of|hai|है|:|=)?\\s*(?:₹|rs\\.?|rupees?|रुपాయలు|రూపాయలు|రూ\\.?|रुपये|रु\\.?)?\\s*"
                 + "([0-9][0-9,]*(?:\\.[0-9]+)?)";
-        String explicitCurrencyPattern = "(?iu)(?:₹|rs\\.?|rupees?|रुपये|रु\\.?)\\s*"
+        String explicitCurrencyPattern = "(?iu)(?:₹|rs\\.?|rupees?|रुपాయలు|రూపాయలు|రూ\\.?|रुपये|रु\\.?)\\s*"
                 + "([0-9][0-9,]*(?:\\.[0-9]+)?)";
+        String lower = utterance.toLowerCase(Locale.ROOT);
+        boolean hasIncomeContext = containsAny(lower, "income", "salary", "earnings", "aamdani", "kamai",
+                "आय", "वेतन", "कमाई", "ఆదాయం", "జీతం", "ఆర్జన");
+        boolean hasPeriodContext = containsAny(lower, "per month", "a month", "monthly", "each month",
+                "mahine", "mahina", "maasik", "मासिक", "प्रतिमाह", "प्रति माह", "महीने",
+                "నెలకు", "ప్రతి నెల", "నెలవారీ", "నెలలో", "per year", "a year", "yearly", "annual",
+                "annually", "per annum", "saalana", "varshik", "सालाना", "वार्षिक", "प्रतिवर्ष",
+                "प्रति वर्ष", "साल में", "సంవత్సరానికి", "ప్రతి సంవత్సరం", "వార్షిక", "ఏటా");
         for (String pattern : List.of(incomeAmountPattern, explicitCurrencyPattern)) {
+            if (pattern.equals(explicitCurrencyPattern) && !hasIncomeContext && !hasPeriodContext) {
+                continue;
+            }
             java.util.regex.Matcher matcher = java.util.regex.Pattern.compile(pattern).matcher(utterance);
             while (matcher.find()) {
                 try {
@@ -538,11 +564,12 @@ public class GeminiSemanticService {
             ));
         }
 
-        String lower = utterance.toLowerCase(Locale.ROOT);
         boolean monthly = containsAny(lower, "per month", "a month", "monthly", "each month",
-                "mahine", "mahina", "maasik", "मासिक", "प्रतिमाह", "प्रति माह", "महीने");
+                "mahine", "mahina", "maasik", "मासिक", "प्रतिमाह", "प्रति माह", "महीने",
+                "నెలకు", "ప్రతి నెల", "నెలవారీ", "నెలలో");
         boolean annual = containsAny(lower, "per year", "a year", "yearly", "annual", "annually", "per annum",
-                "saalana", "varshik", "सालाना", "वार्षिक", "प्रतिवर्ष", "प्रति वर्ष", "साल में");
+                "saalana", "varshik", "सालाना", "वार्षिक", "प्रतिवर्ष", "प्रति वर्ष", "साल में",
+                "సంవత్సరానికి", "ప్రతి సంవత్సరం", "వార్షిక", "ఏటా");
         if (monthly && annual) {
             facts.add(new ExtractedFact(
                     "reported_income_period",
@@ -568,5 +595,18 @@ public class GeminiSemanticService {
             }
         }
         return false;
+    }
+
+    private boolean mentionsDeclaredOption(String text, String option) {
+        String normalizedOption = option.toLowerCase(Locale.ROOT).replace('_', ' ').trim();
+        String optionPattern = java.util.Arrays.stream(normalizedOption.split("\\s+"))
+                .map(java.util.regex.Pattern::quote)
+                .collect(java.util.stream.Collectors.joining("\\s+"));
+        String expression = "(?<![\\p{L}\\p{N}])"
+                + optionPattern
+                + "(?![\\p{L}\\p{N}])";
+        return java.util.regex.Pattern.compile(expression, java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE)
+                .matcher(text)
+                .find();
     }
 }

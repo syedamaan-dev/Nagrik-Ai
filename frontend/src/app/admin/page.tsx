@@ -16,8 +16,10 @@ import type {
   ServiceReadinessCase,
   SessionRecord,
 } from "@/lib/types";
+import { useLanguage } from "@/lib/i18n";
 
 export default function AdminConsolePage() {
+  const { t } = useLanguage();
   const [adminKey, setAdminKey] = useState("");
   const [packs, setPacks] = useState<ServicePack[]>([]);
   const [sessions, setSessions] = useState<SessionRecord[]>([]);
@@ -100,7 +102,7 @@ export default function AdminConsolePage() {
           </div>
           <div>
             <h1 className="text-lg font-bold text-nagrik-navy">
-              Administrative Console
+              {t("Administrative Console")}
             </h1>
             <p className="text-xs text-slate-500">
               Restricted to ROLE_ADMIN · Service packs, sessions, cases &amp;
@@ -122,7 +124,7 @@ export default function AdminConsolePage() {
             className="inline-flex items-center gap-1.5 rounded-lg bg-nagrik-navy px-3.5 py-1.5 text-sm font-semibold text-white hover:bg-nagrik-blue disabled:opacity-50"
           >
             <RefreshCw className="h-3.5 w-3.5" />
-            Refresh
+            {t("Refresh")}
           </button>
         </div>
       </div>
@@ -135,10 +137,10 @@ export default function AdminConsolePage() {
 
       <div className="mb-4 grid gap-3 sm:grid-cols-4">
         {[
-          { label: "Service Packs", value: packs.length, icon: Database },
-          { label: "Sessions", value: sessions.length, icon: ShieldCheck },
-          { label: "Case Files", value: cases.length, icon: FileCheck2 },
-          { label: "Audit Events", value: audits.length, icon: Lock },
+          { label: t("Service Packs"), value: packs.length, icon: Database },
+          { label: t("Sessions"), value: sessions.length, icon: ShieldCheck },
+          { label: t("Case Files"), value: cases.length, icon: FileCheck2 },
+          { label: t("Audit Events"), value: audits.length, icon: Lock },
         ].map((card) => (
           <div
             key={card.label}

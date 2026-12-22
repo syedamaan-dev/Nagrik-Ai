@@ -21,6 +21,8 @@ public class ConversationMessageRepository {
         e.setModality(rs.getString("modality"));
         e.setContent(rs.getString("content"));
         e.setOriginalTranscript(rs.getString("original_transcript"));
+        e.setOriginalContent(rs.getString("original_content"));
+        e.setTranslationStatus(rs.getString("translation_status"));
         e.setLanguageCode(rs.getString("language_code"));
         e.setSttProvider(rs.getString("stt_provider"));
         e.setCitationsJson(rs.getString("citations_json"));
@@ -43,11 +45,13 @@ public class ConversationMessageRepository {
         }
         jdbc.sql("""
                 INSERT INTO conversation_messages (id, session_id, sender, modality, content,
-                    original_transcript, language_code, stt_provider, citations_json, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    original_transcript, original_content, translation_status, language_code,
+                    stt_provider, citations_json, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """)
                 .params(toUuid(e.getId()), toUuid(e.getSessionId()), e.getSender(), e.getModality(),
-                        e.getContent(), e.getOriginalTranscript(), e.getLanguageCode(),
+                        e.getContent(), e.getOriginalTranscript(), e.getOriginalContent(),
+                        e.getTranslationStatus(), e.getLanguageCode(),
                         e.getSttProvider(), e.getCitationsJson(), toTimestamp(e.getCreatedAt()))
                 .update();
         return e;

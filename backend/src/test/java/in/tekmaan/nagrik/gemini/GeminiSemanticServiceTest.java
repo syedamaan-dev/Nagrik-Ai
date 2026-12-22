@@ -151,6 +151,47 @@ class GeminiSemanticServiceTest {
     }
 
     @Test
+    void deterministicFastPathExtractsTeluguIncomeAndDoesNotMatchEnumSubstrings() {
+        GeminiSemanticService service = new GeminiSemanticService(
+                propertiesWithKey(FAKE_KEY, "gemini-3.8-flash"),
+                objectMapper,
+                RestClient.builder().baseUrl("https://generativelanguage.googleapis.com").build());
+
+        var telugu = service.extractDeterministicCandidateFacts(
+                "నా నెలవారీ ఆదాయం రూ. 15,000",
+                specWithReportedIncomeFacts());
+        assertTrue(telugu.facts().stream().anyMatch(f ->
+                ConversationFactCatalog.REPORTED_INCOME_AMOUNT.equals(f.factKey())
+                        && "15000".equals(f.proposedValue())
+                        && f.proposedState() == FactState.CANDIDATE));
+        assertTrue(telugu.facts().stream().anyMatch(f ->
+                ConversationFactCatalog.REPORTED_INCOME_PERIOD.equals(f.factKey())
+                        && "MONTHLY".equals(f.proposedValue())));
+        assertEquals("DETERMINISTIC_FAST_PATH", telugu.provider());
+
+        JourneySpecDefinition categorySpec = new JourneySpecDefinition(
+                demoSpec.journeyKey(), demoSpec.version(), demoSpec.title(), demoSpec.syntheticFixture(),
+                demoSpec.fixtureNotice(), demoSpec.jurisdiction(), demoSpec.department(),
+                demoSpec.academicYear(), demoSpec.journeyType(), demoSpec.publicationStatus(),
+                demoSpec.effectiveFrom(), demoSpec.effectiveTo(), demoSpec.lastVerifiedAt(),
+                demoSpec.previousVersionId(), demoSpec.sources(),
+                List.of(new JourneySpecDefinition.FactDefinition(
+                        "applicant_category", "Applicant category", FactValueType.ENUM, true,
+                        List.of("SC", "ST", "BC", "EBC"), "TEST_ONLY", null, null)),
+                demoSpec.workflowNodes(), demoSpec.rules(), demoSpec.requiredDocuments(),
+                demoSpec.sourceReferences(), demoSpec.permittedNextActions(), demoSpec.unsupportedConditions());
+        var substring = service.extractDeterministicCandidateFacts("I need a scholarship application", categorySpec);
+        assertTrue(substring.facts().isEmpty(), "SC must not be inferred from the word scholarship");
+
+        var fee = service.extractDeterministicCandidateFacts(
+                "The application fee is ₹500",
+                specWithReportedIncomeFacts());
+        assertTrue(fee.facts().stream().noneMatch(f ->
+                ConversationFactCatalog.REPORTED_INCOME_AMOUNT.equals(f.factKey())),
+                "A currency value without income/period context is not reported income");
+    }
+
+    @Test
     void sendsStructuredRequestWithHeaderAuthAndParsesCandidateUncertainAndConflictingFacts() {
         RestClient.Builder builder = RestClient.builder().baseUrl("https://generativelanguage.googleapis.com");
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();

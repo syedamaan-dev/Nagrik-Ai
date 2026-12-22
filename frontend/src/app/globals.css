@@ -22,3 +22,30 @@ body {
   outline: 2px solid #2563eb;
   outline-offset: 2px;
 }
+
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  #case-printable,
+  #case-printable * {
+    visibility: visible !important;
+  }
+
+  #case-printable {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+}

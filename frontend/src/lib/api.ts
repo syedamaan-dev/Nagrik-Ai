@@ -41,11 +41,21 @@ export const nagrikApi = {
       body: JSON.stringify({ preferredLanguage, channel, citizenDisplayName }),
     }),
 
+  updatePreferredLanguage: (sessionId: string, preferredLanguage: string) =>
+    request<SessionRecord>(`/sessions/${sessionId}/language`, {
+      method: "PATCH",
+      body: JSON.stringify({ preferredLanguage }),
+    }),
+
   getSnapshot: (sessionId: string) => request<SessionSnapshot>(`/sessions/${sessionId}`),
 
   sendTextTurn: (sessionId: string, text: string, languageCode: string) =>
     request<{
-      assistantMessage: { content: string };
+      assistantMessage: {
+        content: string;
+        originalContent?: string | null;
+        translationStatus?: string | null;
+      };
       extractionProvider: string;
       extractionNotice: string;
       citations: Array<{ sectionRef: string; excerpt: string }>;
