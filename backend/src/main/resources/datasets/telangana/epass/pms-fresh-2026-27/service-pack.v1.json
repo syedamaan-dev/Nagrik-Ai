@@ -12,6 +12,8 @@
   "effectiveFrom": "2026-04-01",
   "effectiveTo": "2027-03-31",
   "lastVerifiedAt": "2026-12-21",
+  "discoveryIntents": ["SCHOLARSHIP", "FINANCIAL_ASSISTANCE"],
+  "sourceManifestPath": "datasets/telangana/epass/pms-fresh-2026-27/source-manifest.json",
   "sources": [
     {
       "sourceId": "SRC-TG-EPASS-FRESH-202627",

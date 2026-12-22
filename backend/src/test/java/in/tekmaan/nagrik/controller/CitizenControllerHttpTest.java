@@ -195,12 +195,18 @@ class CitizenControllerHttpTest {
         String sessionId = objectMapper.readTree(createRes.getResponse().getContentAsString())
                 .path("id").asString();
 
-        mvc.perform(post("/api/v1/text/turn")
+        MvcResult turnRes = mvc.perform(post("/api/v1/text/turn")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"sessionId\":\"" + sessionId
-                                + "\",\"text\":\"My income is 15000\",\"languageCode\":\"en-IN\"}"))
+                                + "\",\"text\":\"My family earns 15,000 rupees.\",\"languageCode\":\"en-IN\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.impactEvaluation.decisionStatus").value("STOPPED_AND_REFERRED"));
+                .andExpect(jsonPath("$.intentClassification.needs", hasItem("FINANCIAL_ASSISTANCE")))
+                .andExpect(jsonPath("$.intentClassification.hasIncomeAmount").value(true))
+                .andExpect(jsonPath("$.clarificationPlan.factKey").value(ConversationFactCatalog.REPORTED_INCOME_PERIOD))
+                .andExpect(jsonPath("$.impactEvaluation.decisionStatus").value("STOPPED_AND_REFERRED"))
+                .andReturn();
+        JsonNode turn = objectMapper.readTree(turnRes.getResponse().getContentAsString());
+        assertTrue(turn.path("assistantMessage").path("content").asString().contains("monthly income"));
 
         MvcResult snapshotRes = mvc.perform(get("/api/v1/sessions/" + sessionId))
                 .andExpect(status().isOk())
@@ -242,6 +248,33 @@ class CitizenControllerHttpTest {
     }
 
     @Test
+    void recognizesStandaloneIncomeCertificateIntentWithoutRoutingToEpass() throws Exception {
+        MockMvc mvc = mockMvc();
+        MvcResult createRes = mvc.perform(post("/api/v1/sessions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"preferredLanguage\":\"en-IN\",\"channel\":\"WEB_TEXT\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String sessionId = objectMapper.readTree(createRes.getResponse().getContentAsString())
+                .path("id").asString();
+
+        mvc.perform(post("/api/v1/text/turn")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sessionId\":\"" + sessionId
+                                + "\",\"text\":\"I need an income certificate.\",\"languageCode\":\"en-IN\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.intentClassification.needs", hasItem("INCOME_CERTIFICATE")))
+                .andExpect(jsonPath("$.intentClassification.needs", not(hasItem("FINANCIAL_ASSISTANCE"))))
+                .andExpect(jsonPath("$.clarificationPlan.factKey").doesNotExist())
+                .andExpect(jsonPath("$.assistantMessage.content", containsString("income certificate")))
+                .andExpect(jsonPath("$.assistantMessage.content", containsString("verified standalone certificate")));
+
+        mvc.perform(get("/api/v1/sessions/" + sessionId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.openClarifications", empty()));
+    }
+
+    @Test
     void ePassNavigationReturnsUsefulCitizenReplyWhileJigRemainsReferred() throws Exception {
         MockMvc mvc = mockMvc();
         MvcResult createRes = mvc.perform(post("/api/v1/sessions")
@@ -255,8 +288,9 @@ class CitizenControllerHttpTest {
         MvcResult turnRes = mvc.perform(post("/api/v1/text/turn")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"sessionId\":\"" + sessionId
-                                + "\",\"text\":\"I have to apply ePASS\",\"languageCode\":\"en-IN\"}"))
+                                + "\",\"text\":\"I want a scholarship.\",\"languageCode\":\"en-IN\"}"))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.intentClassification.needs", hasItem("SCHOLARSHIP")))
                 .andExpect(jsonPath("$.impactEvaluation.decisionStatus").value("STOPPED_AND_REFERRED"))
                 .andExpect(jsonPath("$.impactEvaluation.citizenClarification.factKey").exists())
                 .andExpect(jsonPath("$.impactEvaluation.citizenExplanation",
@@ -265,9 +299,9 @@ class CitizenControllerHttpTest {
 
         JsonNode turn = objectMapper.readTree(turnRes.getResponse().getContentAsString());
         String assistant = turn.path("assistantMessage").path("content").asString();
-        assertTrue(assistant.contains("Of course!"));
+        assertTrue(assistant.contains("I can help you prepare for"));
         assertTrue(assistant.contains("Telangana ePASS"));
-        assertTrue(assistant.contains("Let's start with the most important missing detail."));
+        assertTrue(assistant.contains("verified official requirements"));
         assertFalse(assistant.contains("rule_eligibility_thresholds_unverified_202627"));
 
         MvcResult snapshotRes = mvc.perform(get("/api/v1/sessions/" + sessionId))
@@ -288,6 +322,187 @@ class CitizenControllerHttpTest {
                 .andExpect(jsonPath("$.impactEvaluation.decisionStatus").value("STOPPED_AND_REFERRED"))
                 .andExpect(jsonPath("$.assistantMessage.content",
                         not(containsString("rule_eligibility_thresholds_unverified_202627"))));
+    }
+
+    @Test
+    void recognizesMultipleNeedsAndPlansOneClarification() throws Exception {
+        MockMvc mvc = mockMvc();
+        MvcResult createRes = mvc.perform(post("/api/v1/sessions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"preferredLanguage\":\"en-IN\",\"channel\":\"WEB_TEXT\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String sessionId = objectMapper.readTree(createRes.getResponse().getContentAsString())
+                .path("id").asString();
+
+        mvc.perform(post("/api/v1/text/turn")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sessionId\":\"" + sessionId
+                                + "\",\"text\":\"My daughter studies in college and we need financial assistance and an income certificate.\","
+                                + "\"languageCode\":\"en-IN\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.intentClassification.needs",
+                        containsInAnyOrder("FINANCIAL_ASSISTANCE", "INCOME_CERTIFICATE")))
+                .andExpect(jsonPath("$.intentClassification.educationContext").value("COLLEGE"))
+                .andExpect(jsonPath("$.clarificationPlan.factKey").value("active_citizen_need"))
+                .andExpect(jsonPath("$.clarificationPlan.options",
+                        containsInAnyOrder("FINANCIAL_ASSISTANCE", "INCOME_CERTIFICATE")))
+                .andExpect(jsonPath("$.assistantMessage.content", containsString("Which need should we explore first")));
+
+        mvc.perform(get("/api/v1/sessions/" + sessionId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.openClarifications", hasSize(1)))
+                .andExpect(jsonPath("$.openClarifications[0].factKey").value("active_citizen_need"));
+    }
+
+    @Test
+    void sourceGroundedSchemeDiscoveryReturnsOfficialVerificationRequired() throws Exception {
+        MockMvc mvc = mockMvc();
+        MvcResult createRes = mvc.perform(post("/api/v1/sessions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"preferredLanguage\":\"en-IN\",\"channel\":\"WEB_TEXT\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String sessionId = objectMapper.readTree(createRes.getResponse().getContentAsString())
+                .path("id").asString();
+
+        mvc.perform(post("/api/v1/text/turn")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sessionId\":\"" + sessionId
+                                + "\",\"text\":\"I want a scholarship.\",\"languageCode\":\"en-IN\"}"))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/api/v1/sessions/" + sessionId + "/scheme-discovery"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.results", not(empty())))
+                .andExpect(jsonPath("$.results[0].schemeId")
+                        .value("telangana-epass-pms-fresh-2026-27"))
+                .andExpect(jsonPath("$.results[0].status")
+                        .value("OFFICIAL_VERIFICATION_REQUIRED"))
+                .andExpect(jsonPath("$.results[0].officialSources", not(empty())))
+                .andExpect(jsonPath("$.results[0].officialVerificationReasons", not(empty())))
+                .andExpect(jsonPath("$.results[0].officialVerificationReasons",
+                        hasItem(containsString("live accessibility"))))
+                .andExpect(jsonPath("$.jigAuthority", containsString("final authority")));
+    }
+
+    @Test
+    void schemeDiscoveryIsIntentAwareForCitizenScenarios() throws Exception {
+        MockMvc mvc = mockMvc();
+
+        String incomeCertificateSession = createTextSession(mvc);
+        mvc.perform(post("/api/v1/text/turn")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sessionId\":\"" + incomeCertificateSession
+                                + "\",\"text\":\"I need an income certificate.\",\"languageCode\":\"en-IN\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/sessions/" + incomeCertificateSession + "/scheme-discovery"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.results", empty()))
+                .andExpect(jsonPath("$.notice", containsString("No approved")));
+
+        String scholarshipSession = createTextSession(mvc);
+        mvc.perform(post("/api/v1/text/turn")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sessionId\":\"" + scholarshipSession
+                                + "\",\"text\":\"I want a scholarship.\",\"languageCode\":\"en-IN\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/sessions/" + scholarshipSession + "/scheme-discovery"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.results", hasSize(1)))
+                .andExpect(jsonPath("$.results[0].schemeId")
+                        .value("telangana-epass-pms-fresh-2026-27"));
+
+        String financialAssistanceSession = createTextSession(mvc);
+        mvc.perform(post("/api/v1/text/turn")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sessionId\":\"" + financialAssistanceSession
+                                + "\",\"text\":\"My family earns 15,000 rupees.\",\"languageCode\":\"en-IN\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/sessions/" + financialAssistanceSession + "/scheme-discovery"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.results", hasSize(1)))
+                .andExpect(jsonPath("$.results[0].schemeId")
+                        .value("telangana-epass-pms-fresh-2026-27"));
+
+        String multipleNeedsSession = createTextSession(mvc);
+        mvc.perform(post("/api/v1/text/turn")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sessionId\":\"" + multipleNeedsSession
+                                + "\",\"text\":\"My daughter studies in college and we need financial assistance and an income certificate.\","
+                                + "\"languageCode\":\"en-IN\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/sessions/" + multipleNeedsSession + "/scheme-discovery"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.results", hasSize(1)))
+                .andExpect(jsonPath("$.results[0].schemeId")
+                        .value("telangana-epass-pms-fresh-2026-27"));
+    }
+
+    @Test
+    void standaloneIncomeCertificateNavigationIsSourceBackedAndMultipleNeedsArePreserved() throws Exception {
+        MockMvc mvc = mockMvc();
+
+        String incomeSession = createTextSession(mvc);
+        mvc.perform(post("/api/v1/text/turn")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sessionId\":\"" + incomeSession
+                                + "\",\"text\":\"I need an income certificate.\",\"languageCode\":\"en-IN\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/sessions/" + incomeSession + "/service-navigation"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.results", hasSize(1)))
+                .andExpect(jsonPath("$.results[0].serviceId")
+                        .value("telangana-income-certificate"))
+                .andExpect(jsonPath("$.results[0].status")
+                        .value("OFFICIAL_VERIFICATION_REQUIRED"))
+                .andExpect(jsonPath("$.results[0].eligibilityStatus")
+                        .value("OFFICIAL_ELIGIBILITY_UNAVAILABLE"))
+                .andExpect(jsonPath("$.results[0].applicationProcedureStatus")
+                        .value("OFFICIAL_PROCEDURE_UNAVAILABLE"))
+                .andExpect(jsonPath("$.results[0].mandatoryDocuments", hasSize(4)))
+                .andExpect(jsonPath("$.results[0].conditionalDocuments", empty()))
+                .andExpect(jsonPath("$.results[0].fee.amount").value("80"))
+                .andExpect(jsonPath("$.results[0].timeline.duration").value("7"))
+                .andExpect(jsonPath("$.results[0].missingInformation", hasSize(5)))
+                .andExpect(jsonPath("$.results[0].officialSources[0].verificationStatus")
+                        .value("LIVE_CHECKED_200"));
+
+        String multipleSession = createTextSession(mvc);
+        mvc.perform(post("/api/v1/text/turn")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sessionId\":\"" + multipleSession
+                                + "\",\"text\":\"I need a scholarship and an income certificate.\","
+                                + "\"languageCode\":\"en-IN\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/sessions/" + multipleSession + "/service-navigation"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.results", hasSize(1)))
+                .andExpect(jsonPath("$.results[0].serviceId")
+                        .value("telangana-income-certificate"));
+        mvc.perform(get("/api/v1/sessions/" + multipleSession + "/scheme-discovery"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.results", hasSize(1)))
+                .andExpect(jsonPath("$.results[0].schemeId")
+                        .value("telangana-epass-pms-fresh-2026-27"));
+    }
+
+    @Test
+    void unsupportedCitizenNeedIsReportedInsteadOfSilentlyDropped() throws Exception {
+        MockMvc mvc = mockMvc();
+        String sessionId = createTextSession(mvc);
+
+        mvc.perform(post("/api/v1/text/turn")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sessionId\":\"" + sessionId
+                                + "\",\"text\":\"I need a passport.\",\"languageCode\":\"en-IN\"}"))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/api/v1/sessions/" + sessionId + "/service-navigation"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.results", empty()))
+                .andExpect(jsonPath("$.unsupportedNeeds", hasItem("UNKNOWN")))
+                .andExpect(jsonPath("$.notice", containsString("No approved")));
     }
 
     @Test
@@ -314,5 +529,15 @@ class CitizenControllerHttpTest {
             }
         }
         throw new AssertionError("Fact not found in snapshot: " + factKey);
+    }
+
+    private String createTextSession(MockMvc mvc) throws Exception {
+        MvcResult createRes = mvc.perform(post("/api/v1/sessions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"preferredLanguage\":\"en-IN\",\"channel\":\"WEB_TEXT\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return objectMapper.readTree(createRes.getResponse().getContentAsString())
+                .path("id").asString();
     }
 }

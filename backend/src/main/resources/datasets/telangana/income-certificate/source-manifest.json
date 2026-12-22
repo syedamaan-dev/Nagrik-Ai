@@ -1,0 +1,22 @@
+{
+  "manifestVersion": "1.0",
+  "packKey": "telangana-income-certificate",
+  "capturedAt": "2026-12-22",
+  "sources": [
+    {
+      "sourceId": "SRC-TG-MEESEVA-INCOME-806",
+      "url": "https://ts.meeseva.telangana.gov.in/meeseva/meesevaServiceDetails.htm",
+      "title": "MeeSeva Official Portal - Income Certificate service details",
+      "httpStatus": 200,
+      "verificationStatus": "VERIFIED_PRIMARY",
+      "classification": "OFFICIAL_PRIMARY_PORTAL",
+      "liveCheckedAt": "2026-12-22",
+      "liveCheckMethod": "POST",
+      "liveCheckStatus": "LIVE_CHECKED_200",
+      "httpMethod": "POST",
+      "requestParameters": {
+        "meesevaServDtlsCode": "806"
+      }
+    }
+  ]
+}

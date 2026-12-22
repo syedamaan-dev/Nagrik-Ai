@@ -1,0 +1,117 @@
+{
+  "serviceId": "telangana-income-certificate",
+  "version": "1.0.0",
+  "title": "Telangana Income Certificate",
+  "jurisdiction": "STATE_TELANGANA",
+  "department": "Telangana Revenue Department / MeeSeva",
+  "serviceCategory": "STANDALONE_SERVICE",
+  "publicationStatus": "PUBLISHED",
+  "effectiveFrom": null,
+  "effectiveTo": null,
+  "lastVerifiedAt": "2026-12-22",
+  "sourceManifestPath": "datasets/telangana/income-certificate/source-manifest.json",
+  "purpose": "The official MeeSeva service description says this certificate establishes the annual income of the applicant's family for legal and official purposes and the economic status of the applicant.",
+  "intendedBeneficiaries": [],
+  "eligibilityStatus": "OFFICIAL_ELIGIBILITY_UNAVAILABLE",
+  "eligibilityCriteria": [],
+  "applicationChannels": [
+    "Citizen Online Portal",
+    "TAPP",
+    "Franchisee Centres",
+    "Government Centres"
+  ],
+  "applicationProcedureStatus": "OFFICIAL_PROCEDURE_UNAVAILABLE",
+  "applicationProcedure": null,
+  "officialApplicationLinks": [
+    "https://meeseva.telangana.gov.in/CentralEseva/",
+    "https://ts.meeseva.telangana.gov.in/meeseva/home.htm"
+  ],
+  "sources": [
+    {
+      "sourceId": "SRC-TG-MEESEVA-INCOME-806",
+      "title": "MeeSeva Official Portal - Income Certificate service details",
+      "url": "https://ts.meeseva.telangana.gov.in/meeseva/meesevaServiceDetails.htm",
+      "sectionRef": "Service code 806",
+      "excerpt": "Official service details for INCOME CERTIFICATE, including purpose, 7 Working Days SLA, documents, channels, timings and user charge.",
+      "verifiedAt": "2026-12-22"
+    }
+  ],
+  "mandatoryDocuments": [
+    {
+      "documentKey": "application_form",
+      "title": "Application Form",
+      "requirementType": "MANDATORY",
+      "alternatives": [],
+      "sourceReference": "MeeSeva service code 806 - Documents Required",
+      "sourceId": "SRC-TG-MEESEVA-INCOME-806"
+    },
+    {
+      "documentKey": "identity_or_address_proof",
+      "title": "Identity/address proof",
+      "requirementType": "ALTERNATIVE_REQUIRED",
+      "alternatives": [
+        "Ration Card",
+        "Aadhaar Card",
+        "EPIC Card"
+      ],
+      "sourceReference": "MeeSeva service code 806 - Documents Required",
+      "sourceId": "SRC-TG-MEESEVA-INCOME-806"
+    },
+    {
+      "documentKey": "income_proof",
+      "title": "Income proof",
+      "requirementType": "ALTERNATIVE_REQUIRED",
+      "alternatives": [
+        "Copy of IT Returns",
+        "Pay Slips",
+        "Proof of Income",
+        "Affidavit"
+      ],
+      "sourceReference": "MeeSeva service code 806 - Documents Required",
+      "sourceId": "SRC-TG-MEESEVA-INCOME-806"
+    },
+    {
+      "documentKey": "passport_photo",
+      "title": "Passport size photo",
+      "requirementType": "MANDATORY",
+      "alternatives": [],
+      "sourceReference": "MeeSeva service code 806 - Documents Required",
+      "sourceId": "SRC-TG-MEESEVA-INCOME-806"
+    }
+  ],
+  "conditionalDocuments": [],
+  "fee": {
+    "status": "VERIFIED_OFFICIAL",
+    "amount": "80",
+    "currency": "INR",
+    "feeType": "USER_CHARGE",
+    "sourceReference": "MeeSeva service code 806 - User Charges",
+    "sourceId": "SRC-TG-MEESEVA-INCOME-806"
+  },
+  "timeline": {
+    "status": "VERIFIED_OFFICIAL",
+    "duration": "7",
+    "unit": "WORKING_DAYS",
+    "sourceReference": "MeeSeva service code 806 - SLA Days",
+    "sourceId": "SRC-TG-MEESEVA-INCOME-806"
+  },
+  "discoveryIntents": [
+    "INCOME_CERTIFICATE"
+  ],
+  "requiredCitizenFacts": [
+    "income_certificate_residence_status",
+    "income_certificate_identity_proof_status",
+    "income_certificate_income_proof_status",
+    "income_certificate_application_form_status",
+    "income_certificate_photo_status"
+  ],
+  "permittedNextActions": [
+    "OPEN_OFFICIAL_MEESEVA_PORTAL",
+    "PREPARE_VERIFIED_DOCUMENTS",
+    "REFER_TO_OFFICIAL_CHANNEL_FOR_ELIGIBILITY"
+  ],
+  "unsupportedConditions": [
+    "Official eligibility criteria are unavailable in the retrieved source.",
+    "A verified step-by-step application procedure is unavailable in the retrieved source."
+  ]
+}

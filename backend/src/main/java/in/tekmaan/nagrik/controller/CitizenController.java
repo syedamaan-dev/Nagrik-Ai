@@ -3,12 +3,16 @@ package in.tekmaan.nagrik.controller;
 import in.tekmaan.nagrik.cases.CaseFileService;
 import in.tekmaan.nagrik.conversation.ConversationService;
 import in.tekmaan.nagrik.dto.ApiDtos;
+import in.tekmaan.nagrik.discovery.SchemeDiscoveryResponse;
+import in.tekmaan.nagrik.discovery.SchemeDiscoveryService;
 import in.tekmaan.nagrik.exception.ResourceNotFoundException;
 import in.tekmaan.nagrik.journey.ImpactEvaluationResult;
 import in.tekmaan.nagrik.knowledge.KnowledgeService;
 import in.tekmaan.nagrik.persistence.entity.*;
 import in.tekmaan.nagrik.persistence.repository.*;
 import in.tekmaan.nagrik.speech.SpeechProvider;
+import in.tekmaan.nagrik.service.ServiceNavigationResponse;
+import in.tekmaan.nagrik.service.ServiceNavigationService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -34,6 +38,8 @@ public class CitizenController {
     private final CaseFileService caseFileService;
     private final KnowledgeService knowledgeService;
     private final SpeechProvider speechProvider;
+    private final SchemeDiscoveryService schemeDiscoveryService;
+    private final ServiceNavigationService serviceNavigationService;
 
     public CitizenController(
             ConversationService conversationService,
@@ -45,7 +51,9 @@ public class CitizenController {
             ClarificationEventRepository clarificationRepo,
             CaseFileService caseFileService,
             KnowledgeService knowledgeService,
-            SpeechProvider speechProvider
+            SpeechProvider speechProvider,
+            SchemeDiscoveryService schemeDiscoveryService,
+            ServiceNavigationService serviceNavigationService
     ) {
         this.conversationService = conversationService;
         this.messageRepo = messageRepo;
@@ -57,6 +65,8 @@ public class CitizenController {
         this.caseFileService = caseFileService;
         this.knowledgeService = knowledgeService;
         this.speechProvider = speechProvider;
+        this.schemeDiscoveryService = schemeDiscoveryService;
+        this.serviceNavigationService = serviceNavigationService;
     }
 
     @PostMapping("/sessions")
@@ -126,6 +136,18 @@ public class CitizenController {
     @GetMapping("/sessions/{sessionId}/facts")
     public List<CitizenFactEntity> getFacts(@PathVariable UUID sessionId) {
         return factRepo.findBySessionIdOrderByFactKeyAsc(sessionId);
+    }
+
+    @GetMapping("/sessions/{sessionId}/scheme-discovery")
+    public SchemeDiscoveryResponse discoverSchemes(@PathVariable UUID sessionId) {
+        conversationService.getSession(sessionId);
+        return schemeDiscoveryService.discover(sessionId);
+    }
+
+    @GetMapping("/sessions/{sessionId}/service-navigation")
+    public ServiceNavigationResponse navigateServices(@PathVariable UUID sessionId) {
+        conversationService.getSession(sessionId);
+        return serviceNavigationService.navigate(sessionId);
     }
 
     @PatchMapping("/sessions/{sessionId}/facts/{factKey}")

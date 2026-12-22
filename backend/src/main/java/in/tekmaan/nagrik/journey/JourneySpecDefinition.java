@@ -35,7 +35,17 @@ public record JourneySpecDefinition(
         List<DocumentRequirement> requiredDocuments,
         List<String> sourceReferences,
         List<String> permittedNextActions,
-        List<String> unsupportedConditions
+        List<String> unsupportedConditions,
+        List<String> discoveryIntents,
+        List<String> benefits,
+        List<String> intendedBeneficiaries,
+        String applicationProcedure,
+        List<String> officialApplicationLinks,
+        List<String> benefitSourceIds,
+        List<String> intendedBeneficiarySourceIds,
+        List<String> applicationProcedureSourceIds,
+        List<String> officialApplicationLinkSourceIds,
+        String sourceManifestPath
 ) {
     public enum PublicationStatus {
         DRAFT,
@@ -134,7 +144,81 @@ public record JourneySpecDefinition(
                 null, "OTHER", PublicationStatus.PUBLISHED,
                 null, null, null, null, List.of(),
                 facts, workflowNodes, rules, requiredDocuments,
-                sourceReferences, permittedNextActions, unsupportedConditions
+                sourceReferences, permittedNextActions, unsupportedConditions,
+                List.of(), List.of(), List.of(), null, List.of(),
+                List.of(), List.of(), List.of(), List.of(), null
+        );
+    }
+
+    public JourneySpecDefinition(
+            String journeyKey,
+            String version,
+            String title,
+            boolean syntheticFixture,
+            String fixtureNotice,
+            String jurisdiction,
+            String department,
+            String academicYear,
+            String journeyType,
+            PublicationStatus publicationStatus,
+            LocalDate effectiveFrom,
+            LocalDate effectiveTo,
+            LocalDate lastVerifiedAt,
+            String previousVersionId,
+            List<SourceDefinition> sources,
+            List<FactDefinition> facts,
+            List<WorkflowNodeDefinition> workflowNodes,
+            List<RuleDefinition> rules,
+            List<DocumentRequirement> requiredDocuments,
+            List<String> sourceReferences,
+            List<String> permittedNextActions,
+            List<String> unsupportedConditions,
+            List<String> discoveryIntents,
+            String sourceManifestPath
+    ) {
+        this(
+                journeyKey, version, title, syntheticFixture, fixtureNotice,
+                jurisdiction, department, academicYear, journeyType, publicationStatus,
+                effectiveFrom, effectiveTo, lastVerifiedAt, previousVersionId,
+                sources, facts, workflowNodes, rules, requiredDocuments,
+                sourceReferences, permittedNextActions, unsupportedConditions,
+                discoveryIntents, List.of(), List.of(), null, List.of(),
+                List.of(), List.of(), List.of(), List.of(), sourceManifestPath
+        );
+    }
+
+    public JourneySpecDefinition(
+            String journeyKey,
+            String version,
+            String title,
+            boolean syntheticFixture,
+            String fixtureNotice,
+            String jurisdiction,
+            String department,
+            String academicYear,
+            String journeyType,
+            PublicationStatus publicationStatus,
+            LocalDate effectiveFrom,
+            LocalDate effectiveTo,
+            LocalDate lastVerifiedAt,
+            String previousVersionId,
+            List<SourceDefinition> sources,
+            List<FactDefinition> facts,
+            List<WorkflowNodeDefinition> workflowNodes,
+            List<RuleDefinition> rules,
+            List<DocumentRequirement> requiredDocuments,
+            List<String> sourceReferences,
+            List<String> permittedNextActions,
+            List<String> unsupportedConditions
+    ) {
+        this(
+                journeyKey, version, title, syntheticFixture, fixtureNotice,
+                jurisdiction, department, academicYear, journeyType, publicationStatus,
+                effectiveFrom, effectiveTo, lastVerifiedAt, previousVersionId,
+                sources, facts, workflowNodes, rules, requiredDocuments,
+                sourceReferences, permittedNextActions, unsupportedConditions,
+                List.of(), List.of(), List.of(), null, List.of(),
+                List.of(), List.of(), List.of(), List.of(), null
         );
     }
 

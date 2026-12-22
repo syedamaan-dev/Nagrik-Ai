@@ -568,13 +568,13 @@ public class GeminiSemanticService {
     private List<ExtractedFact> extractReportedIncomeContext(String utterance) {
         List<ExtractedFact> facts = new ArrayList<>();
         List<String> amounts = new ArrayList<>();
-        String incomeAmountPattern = "(?iu)(?:income|salary|earnings?|aamdani|kamai|आय|वेतन|कमाई|ఆదాయం|జీతం|ఆర్జన)"
+        String incomeAmountPattern = "(?iu)(?:income|salary|earnings?|earns?|aamdani|kamai|आय|वेतन|कमाई|ఆదాయం|జీతం|ఆర్జన)"
                 + "\\s*(?:is|of|hai|है|:|=)?\\s*(?:₹|rs\\.?|rupees?|रुपాయలు|రూపాయలు|రూ\\.?|रुपये|रु\\.?)?\\s*"
                 + "([0-9][0-9,]*(?:\\.[0-9]+)?)";
         String explicitCurrencyPattern = "(?iu)(?:₹|rs\\.?|rupees?|रुपాయలు|రూపాయలు|రూ\\.?|रुपये|रु\\.?)\\s*"
                 + "([0-9][0-9,]*(?:\\.[0-9]+)?)";
         String lower = utterance.toLowerCase(Locale.ROOT);
-        boolean hasIncomeContext = containsAny(lower, "income", "salary", "earnings", "aamdani", "kamai",
+        boolean hasIncomeContext = containsAny(lower, "income", "salary", "earnings", "earn", "aamdani", "kamai",
                 "आय", "वेतन", "कमाई", "ఆదాయం", "జీతం", "ఆర్జన");
         boolean hasPeriodContext = containsAny(lower, "per month", "a month", "monthly", "each month",
                 "mahine", "mahina", "maasik", "मासिक", "प्रतिमाह", "प्रति माह", "महीने",

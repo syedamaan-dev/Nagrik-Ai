@@ -10,6 +10,7 @@ import in.tekmaan.nagrik.persistence.entity.SourceDocumentEntity;
 import in.tekmaan.nagrik.persistence.repository.ServicePackRepository;
 import in.tekmaan.nagrik.persistence.repository.SourceChunkRepository;
 import in.tekmaan.nagrik.persistence.repository.SourceDocumentRepository;
+import in.tekmaan.nagrik.service.ServiceNavigationLoaderService;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,6 +36,9 @@ public class KnowledgeService {
     private static final Logger log = LoggerFactory.getLogger(KnowledgeService.class);
     public static final String EPASS_PACK_KEY = "telangana-epass-pms-fresh-2026-27";
     public static final String EPASS_RESOURCE_PATH = "datasets/telangana/epass/pms-fresh-2026-27/service-pack.v1.json";
+    public static final String INCOME_CERTIFICATE_PACK_KEY = "telangana-income-certificate";
+    public static final String INCOME_CERTIFICATE_RESOURCE_PATH =
+            "datasets/telangana/income-certificate/service-pack.v1.json";
 
     private final ServicePackRepository packRepo;
     private final SourceDocumentRepository docRepo;
@@ -43,6 +47,7 @@ public class KnowledgeService {
     private final SyntheticJourneyCatalog syntheticCatalog;
     private final NagrikProperties properties;
     private final TransactionTemplate transactionTemplate;
+    private final ServiceNavigationLoaderService serviceNavigationLoader;
 
     public KnowledgeService(
             ServicePackRepository packRepo,
@@ -51,7 +56,8 @@ public class KnowledgeService {
             ServicePackLoaderService packLoader,
             SyntheticJourneyCatalog syntheticCatalog,
             NagrikProperties properties,
-            PlatformTransactionManager transactionManager
+            PlatformTransactionManager transactionManager,
+            ServiceNavigationLoaderService serviceNavigationLoader
     ) {
         this.packRepo = packRepo;
         this.docRepo = docRepo;
@@ -60,14 +66,48 @@ public class KnowledgeService {
         this.syntheticCatalog = syntheticCatalog;
         this.properties = properties;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.serviceNavigationLoader = serviceNavigationLoader;
     }
 
     @PostConstruct
     public void seedPacksIfMissing() {
         transactionTemplate.executeWithoutResult(status -> {
             seedEpassPackIdempotently();
+            seedIncomeCertificatePackIdempotently();
             seedSyntheticFixtureIfAllowedAndMissing();
         });
+    }
+
+    private void seedIncomeCertificatePackIdempotently() {
+        if (packRepo.findByPackKeyAndVersion(INCOME_CERTIFICATE_PACK_KEY, 1).isPresent()) {
+            return;
+        }
+        ClassPathResource resource = new ClassPathResource(INCOME_CERTIFICATE_RESOURCE_PATH);
+        if (!resource.exists()) {
+            throw new IllegalStateException(
+                    "Required income-certificate service resource not found at "
+                            + INCOME_CERTIFICATE_RESOURCE_PATH
+            );
+        }
+        String json;
+        try {
+            json = resource.getContentAsString(StandardCharsets.UTF_8);
+        } catch (IOException ex) {
+            throw new IllegalStateException(
+                    "Failed to read income-certificate service resource "
+                            + INCOME_CERTIFICATE_RESOURCE_PATH,
+                    ex
+            );
+        }
+        ServicePackEntity pack =
+                serviceNavigationLoader.saveValidatedPack(
+                        INCOME_CERTIFICATE_PACK_KEY,
+                        1,
+                        json
+                );
+        log.info("Seeded source-grounded income-certificate service '{}' v1 (checksum={})",
+                INCOME_CERTIFICATE_PACK_KEY,
+                pack.getChecksum() != null ? pack.getChecksum().substring(0, 12) : "n/a");
     }
 
     private void seedEpassPackIdempotently() {

@@ -5,6 +5,8 @@ import type {
   ImpactEvaluationResult,
   ServicePack,
   ServiceReadinessCase,
+  SchemeDiscoveryResponse,
+  ServiceNavigationResponse,
   SessionRecord,
   SessionSnapshot,
 } from "./types";
@@ -48,6 +50,12 @@ export const nagrikApi = {
     }),
 
   getSnapshot: (sessionId: string) => request<SessionSnapshot>(`/sessions/${sessionId}`),
+
+  getSchemeDiscovery: (sessionId: string) =>
+    request<SchemeDiscoveryResponse>(`/sessions/${sessionId}/scheme-discovery`),
+
+  getServiceNavigation: (sessionId: string) =>
+    request<ServiceNavigationResponse>(`/sessions/${sessionId}/service-navigation`),
 
   sendTextTurn: (sessionId: string, text: string, languageCode: string) =>
     request<{

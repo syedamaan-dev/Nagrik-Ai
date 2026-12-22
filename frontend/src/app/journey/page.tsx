@@ -5,12 +5,14 @@ import {
   AlertTriangle,
   CheckCircle2,
   ClipboardList,
+  FileCheck2,
   FileText,
   GitBranch,
   History,
   Mic,
   MicOff,
   RefreshCw,
+  Search,
   Send,
   ShieldAlert,
   Volume2,
@@ -20,6 +22,8 @@ import type {
   CitizenFact,
   FactState,
   ImpactEvaluationResult,
+  SchemeDiscoveryResponse,
+  ServiceNavigationResponse,
   SessionSnapshot,
 } from "@/lib/types";
 import { SUPPORTED_LANGUAGES, useLanguage } from "@/lib/i18n";
@@ -49,11 +53,31 @@ export default function CitizenJourneyPage() {
   const [voiceStatus, setVoiceStatus] = useState<string | null>(null);
   const [lastTranscript, setLastTranscript] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<
-    "jig" | "checklist" | "case" | "history"
+    "jig" | "schemes" | "services" | "checklist" | "case" | "history"
   >("jig");
+  const [schemeDiscovery, setSchemeDiscovery] =
+    useState<SchemeDiscoveryResponse | null>(null);
+  const [serviceNavigation, setServiceNavigation] =
+    useState<ServiceNavigationResponse | null>(null);
   const [stringDrafts, setStringDrafts] = useState<Record<string, string>>({});
   const [languageUpdating, setLanguageUpdating] = useState(false);
   const [showOriginalMessages, setShowOriginalMessages] = useState<Record<string, boolean>>({});
+
+  const refreshSchemeDiscovery = useCallback(async (sessionId: string) => {
+    try {
+      setSchemeDiscovery(await nagrikApi.getSchemeDiscovery(sessionId));
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, []);
+
+  const refreshServiceNavigation = useCallback(async (sessionId: string) => {
+    try {
+      setServiceNavigation(await nagrikApi.getServiceNavigation(sessionId));
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, []);
 
   const DEMO_SCENARIOS = [
     {
@@ -89,6 +113,8 @@ export default function CitizenJourneyPage() {
       setLatestEval(res.impactEvaluation);
       const updated = await nagrikApi.getSnapshot(snapshot.session.id);
       setSnapshot(updated);
+      await refreshSchemeDiscovery(snapshot.session.id);
+      await refreshServiceNavigation(snapshot.session.id);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -104,8 +130,10 @@ export default function CitizenJourneyPage() {
     setSnapshot(snap);
     setLatestEval(snap.latestImpactEvaluation ?? null);
     window.sessionStorage.setItem("nagrik.sessionId", sessionId);
+    await refreshSchemeDiscovery(sessionId);
+    await refreshServiceNavigation(sessionId);
     return snap;
-  }, []);
+  }, [refreshSchemeDiscovery, refreshServiceNavigation]);
 
   const startNewSession = useCallback(async () => {
     setInitializing(true);
@@ -220,6 +248,8 @@ export default function CitizenJourneyPage() {
       setLatestEval(res.impactEvaluation);
       const updated = await nagrikApi.getSnapshot(snapshot.session.id);
       setSnapshot(updated);
+      await refreshSchemeDiscovery(snapshot.session.id);
+      await refreshServiceNavigation(snapshot.session.id);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -268,6 +298,8 @@ export default function CitizenJourneyPage() {
           }
           const updated = await nagrikApi.getSnapshot(snapshot.session.id);
           setSnapshot(updated);
+          await refreshSchemeDiscovery(snapshot.session.id);
+          await refreshServiceNavigation(snapshot.session.id);
         } catch (e) {
           setError((e as Error).message);
         } finally {
@@ -327,6 +359,8 @@ export default function CitizenJourneyPage() {
       setLatestEval(res.impactEvaluation);
       const updated = await nagrikApi.getSnapshot(snapshot.session.id);
       setSnapshot(updated);
+      await refreshSchemeDiscovery(snapshot.session.id);
+      await refreshServiceNavigation(snapshot.session.id);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -787,6 +821,8 @@ export default function CitizenJourneyPage() {
             <div className="flex flex-wrap gap-1 border-b border-slate-200 p-2">
               {[
                 { id: "jig", label: t("JIG & Workflow"), icon: GitBranch },
+                { id: "schemes", label: t("Scheme Discovery"), icon: Search },
+                { id: "services", label: t("Service Navigation"), icon: FileCheck2 },
                 { id: "checklist", label: t("Checklist"), icon: ClipboardList },
                 { id: "case", label: t("Case File"), icon: FileText },
                 { id: "history", label: t("Fact Events"), icon: History },
@@ -794,7 +830,15 @@ export default function CitizenJourneyPage() {
                 <button
                   key={t.id}
                   onClick={() =>
-                    setActiveTab(t.id as "jig" | "checklist" | "case" | "history")
+                    setActiveTab(
+                      t.id as
+                        | "jig"
+                        | "schemes"
+                        | "services"
+                        | "checklist"
+                        | "case"
+                        | "history"
+                    )
                   }
                   className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                     activeTab === t.id
@@ -857,6 +901,7 @@ export default function CitizenJourneyPage() {
                                   .join(", ")}
                               </div>
                             )}
+
                           <div>
                             <strong>{t("Independent Steps Still Available:")}</strong>{" "}
                             <span className="font-mono text-[10px]">
@@ -1015,6 +1060,300 @@ export default function CitizenJourneyPage() {
                         </table>
                       </div>
                     </div>
+                  )}
+                </div>
+              )}
+
+              {activeTab === "schemes" && (
+                <div className="space-y-3">
+                  {schemeDiscovery?.notice && (
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
+                      {schemeDiscovery.notice}
+                    </div>
+                  )}
+                  {schemeDiscovery?.results.map((result) => (
+                    <article
+                      key={result.schemeId}
+                      className="rounded-xl border border-slate-200 p-3.5"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <h3 className="text-sm font-bold text-nagrik-navy">
+                            {result.schemeName}
+                          </h3>
+                          <p className="mt-0.5 text-[11px] text-slate-500">
+                            {result.department} · {result.schemeLevel}
+                          </p>
+                        </div>
+                        <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[10px] font-bold text-amber-900">
+                          {result.statusLabel}
+                        </span>
+                      </div>
+                      <p className="mt-2 text-xs leading-relaxed text-slate-700">
+                        {result.explanation}
+                      </p>
+                      {result.matchingFacts.length > 0 && (
+                        <p className="mt-2 text-[11px] text-emerald-800">
+                          <strong>Confirmed matches:</strong>{" "}
+                          {result.matchingFacts.join(", ")}
+                        </p>
+                      )}
+                      {result.missingInformation.length > 0 && (
+                        <p className="mt-2 text-[11px] text-amber-800">
+                          <strong>Missing information:</strong>{" "}
+                          {result.missingInformation.join(", ")}
+                        </p>
+                      )}
+                      {result.officialVerificationReasons.length > 0 && (
+                        <p className="mt-2 text-[11px] text-rose-800">
+                          <strong>Official verification required:</strong>{" "}
+                          {result.officialVerificationReasons.join("; ")}
+                        </p>
+                      )}
+                      {result.mandatoryDocuments.length > 0 && (
+                        <div className="mt-3">
+                          <p className="text-[11px] font-bold text-slate-800">
+                            Mandatory documents
+                          </p>
+                          <ul className="mt-1 list-disc pl-4 text-[11px] text-slate-600">
+                            {result.mandatoryDocuments.map((document) => (
+                              <li key={document.documentKey}>
+                                {document.title}
+                                {document.sourceReference
+                                  ? ` — ${document.sourceReference}`
+                                  : ""}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      {result.conditionalDocuments.length > 0 && (
+                        <div className="mt-3">
+                          <p className="text-[11px] font-bold text-slate-800">
+                            Conditional documents
+                          </p>
+                          <ul className="mt-1 list-disc pl-4 text-[11px] text-slate-600">
+                            {result.conditionalDocuments.map((document) => (
+                              <li key={document.documentKey}>
+                                {document.title} — {document.applicabilityStatus}
+                                {Object.keys(document.conditions).length > 0 &&
+                                  ` — Conditions: ${Object.entries(document.conditions)
+                                    .map(([key, value]) => `${key}=${value}`)
+                                    .join(", ")}`}
+                                {document.sourceReference
+                                  ? ` — ${document.sourceReference}`
+                                  : ""}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      {result.benefits.length > 0 && (
+                        <p className="mt-3 text-[11px] text-slate-700">
+                          <strong>Verified benefits:</strong>{" "}
+                          {result.benefits.join("; ")}
+                        </p>
+                      )}
+                      {result.intendedBeneficiaries.length > 0 && (
+                        <p className="mt-2 text-[11px] text-slate-700">
+                          <strong>Intended beneficiaries:</strong>{" "}
+                          {result.intendedBeneficiaries.join("; ")}
+                        </p>
+                      )}
+                      {result.applicationProcedure && (
+                        <p className="mt-2 text-[11px] text-slate-700">
+                          <strong>Application procedure:</strong>{" "}
+                          {result.applicationProcedure}
+                        </p>
+                      )}
+                      {result.officialApplicationLinks.length > 0 && (
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          {result.officialApplicationLinks.map((link) => (
+                            <a
+                              key={link}
+                              href={link}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-[11px] font-semibold text-nagrik-blue underline"
+                            >
+                              Official application link
+                            </a>
+                          ))}
+                        </div>
+                      )}
+                      {result.officialSources.length > 0 && (
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          {result.officialSources.map((source) => (
+                            <a
+                              key={source.sourceId}
+                              href={source.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-[11px] font-semibold text-nagrik-blue underline"
+                            >
+                              {source.title}
+                            </a>
+                          ))}
+                        </div>
+                      )}
+                    </article>
+                  ))}
+                  {schemeDiscovery && schemeDiscovery.results.length === 0 && (
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
+                      No approved, source-grounded scheme is relevant to the current request.
+                    </div>
+                  )}
+                  {schemeDiscovery && (
+                    <p className="text-[10px] leading-relaxed text-slate-500">
+                      {schemeDiscovery.disclaimer} {schemeDiscovery.jigAuthority}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {activeTab === "services" && (
+                <div className="space-y-3">
+                  {serviceNavigation?.unsupportedNeeds &&
+                    serviceNavigation.unsupportedNeeds.length > 0 && (
+                      <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-900">
+                        <strong>Unsupported request:</strong>{" "}
+                        {serviceNavigation.unsupportedNeeds.join(", ")}. This
+                        citizen need is not yet supported by a verified service
+                        pack.
+                      </div>
+                    )}
+                  {serviceNavigation?.notice && (
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
+                      {serviceNavigation.notice}
+                    </div>
+                  )}
+                  {serviceNavigation?.results.map((result) => (
+                    <article
+                      key={result.serviceId}
+                      className="rounded-xl border border-slate-200 p-3.5"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <h3 className="text-sm font-bold text-nagrik-navy">
+                            {result.serviceName}
+                          </h3>
+                          <p className="mt-0.5 text-[11px] text-slate-500">
+                            {result.department} · {result.serviceCategory}
+                          </p>
+                        </div>
+                        <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[10px] font-bold text-amber-900">
+                          {result.statusLabel}
+                        </span>
+                      </div>
+                      <p className="mt-2 text-xs leading-relaxed text-slate-700">
+                        {result.explanation}
+                      </p>
+                      {result.purpose && (
+                        <p className="mt-2 text-[11px] text-slate-700">
+                          <strong>Purpose:</strong> {result.purpose}
+                        </p>
+                      )}
+                      <p className="mt-2 text-[11px] text-rose-800">
+                        <strong>Eligibility:</strong>{" "}
+                        {result.eligibilityStatus}
+                      </p>
+                      <p className="mt-1 text-[11px] text-rose-800">
+                        <strong>Application procedure:</strong>{" "}
+                        {result.applicationProcedureStatus}
+                      </p>
+                      {result.applicationChannels.length > 0 && (
+                        <p className="mt-2 text-[11px] text-slate-700">
+                          <strong>Application channels:</strong>{" "}
+                          {result.applicationChannels.join(", ")}
+                        </p>
+                      )}
+                      {result.missingInformation.length > 0 && (
+                        <p className="mt-2 text-[11px] text-amber-800">
+                          <strong>Missing information:</strong>{" "}
+                          {result.missingInformation.join(", ")}
+                        </p>
+                      )}
+                      {result.officialVerificationReasons.length > 0 && (
+                        <p className="mt-2 text-[11px] text-rose-800">
+                          <strong>Official verification required:</strong>{" "}
+                          {result.officialVerificationReasons.join("; ")}
+                        </p>
+                      )}
+                      {result.mandatoryDocuments.length > 0 && (
+                        <div className="mt-3">
+                          <p className="text-[11px] font-bold text-slate-800">
+                            Mandatory documents
+                          </p>
+                          <ul className="mt-1 list-disc pl-4 text-[11px] text-slate-600">
+                            {result.mandatoryDocuments.map((document) => (
+                              <li key={document.documentKey}>
+                                {document.title}
+                                {document.alternatives.length > 0 &&
+                                  ` — Alternatives: ${document.alternatives.join(", ")}`}
+                                {document.sourceReference &&
+                                  ` — ${document.sourceReference}`}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      {result.conditionalDocuments.length > 0 && (
+                        <div className="mt-3">
+                          <p className="text-[11px] font-bold text-slate-800">
+                            Conditional documents
+                          </p>
+                          <ul className="mt-1 list-disc pl-4 text-[11px] text-slate-600">
+                            {result.conditionalDocuments.map((document) => (
+                              <li key={document.documentKey}>
+                                {document.title}
+                                {document.sourceReference &&
+                                  ` — ${document.sourceReference}`}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      {result.fee && (
+                        <p className="mt-3 text-[11px] text-slate-700">
+                          <strong>Fee:</strong> {result.fee.amount}{" "}
+                          {result.fee.currency} ({result.fee.feeType})
+                        </p>
+                      )}
+                      {result.timeline && (
+                        <p className="mt-1 text-[11px] text-slate-700">
+                          <strong>Timeline:</strong> {result.timeline.duration}{" "}
+                          {result.timeline.unit}
+                        </p>
+                      )}
+                      {result.officialApplicationLinks.length > 0 && (
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          {result.officialApplicationLinks.map((link) => (
+                            <a
+                              key={link}
+                              href={link}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-[11px] font-semibold text-nagrik-blue underline"
+                            >
+                              Official MeeSeva channel
+                            </a>
+                          ))}
+                        </div>
+                      )}
+                    </article>
+                  ))}
+                  {serviceNavigation && serviceNavigation.results.length === 0 &&
+                    serviceNavigation.unsupportedNeeds.length === 0 && (
+                      <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
+                        No approved, source-grounded standalone service is relevant
+                        to the current request.
+                      </div>
+                    )}
+                  {serviceNavigation && (
+                    <p className="text-[10px] leading-relaxed text-slate-500">
+                      {serviceNavigation.disclaimer}{" "}
+                      {serviceNavigation.jigAuthority}
+                    </p>
                   )}
                 </div>
               )}

@@ -44,6 +44,8 @@ public class ConversationService {
     private final ObjectMapper objectMapper;
     private final in.tekmaan.nagrik.config.NagrikProperties properties;
     private final SarvamTranslationService translationService;
+    private final CitizenIntentClassifier intentClassifier;
+    private final ClarificationPlanner clarificationPlanner;
 
     public ConversationService(
             SessionRepository sessionRepo,
@@ -63,7 +65,9 @@ public class ConversationService {
             AuditService auditService,
             ObjectMapper objectMapper,
             in.tekmaan.nagrik.config.NagrikProperties properties,
-            SarvamTranslationService translationService
+            SarvamTranslationService translationService,
+            CitizenIntentClassifier intentClassifier,
+            ClarificationPlanner clarificationPlanner
     ) {
         this.sessionRepo = sessionRepo;
         this.messageRepo = messageRepo;
@@ -83,6 +87,8 @@ public class ConversationService {
         this.objectMapper = objectMapper;
         this.properties = properties;
         this.translationService = translationService;
+        this.intentClassifier = intentClassifier;
+        this.clarificationPlanner = clarificationPlanner;
     }
 
     @Transactional
@@ -225,6 +231,8 @@ public class ConversationService {
 
         // Bounded, service-pack-aware semantic extraction (NEVER marks CONFIRMED)
         JourneySpecDefinition activeSpec = loadSessionSpec(session);
+        CitizenIntentClassification intent = intentClassifier.classify(text);
+        applyIntentClassification(sessionId, intent);
         JourneySpecDefinition extractionSpec = ConversationFactCatalog.withSupplementalFacts(activeSpec);
         GeminiSemanticService.ExtractionResponse deterministic =
                 geminiService.extractDeterministicCandidateFacts(text, extractionSpec);
@@ -234,7 +242,6 @@ public class ConversationService {
         for (GeminiSemanticService.ExtractedFact ef : extraction.facts()) {
             applyExtractedFact(sessionId, ef);
         }
-        ClarificationEventEntity incomeClarification = ensureReportedIncomeClarification(session, activeSpec);
 
         // Grounded RAG citations
         List<SourceChunkEntity> chunks = knowledgeService.retrieveRelevantChunks(session.getServicePackId(), text);
@@ -244,9 +251,19 @@ public class ConversationService {
 
         // Deterministic JIG evaluation
         ImpactEvaluationResult eval = evaluateAndPersistImpact(session, "CITIZEN_TURN");
+        ClarificationPlan clarificationPlan = clarificationPlanner.plan(
+                intent,
+                factRepo.findBySessionIdOrderByFactKeyAsc(sessionId)
+        );
+        if (clarificationPlan != null) {
+            ensureClarification(session, clarificationPlan);
+        }
+        if (clarificationPlan == null && !intent.isScholarshipIntent()) {
+            closeOpenClarifications(sessionId);
+        }
 
         StringBuilder reply = buildCitizenReply(
-                text, activeSpec, eval, extraction.facts(), incomeClarification);
+                activeSpec, eval, extraction.facts(), intent, clarificationPlan);
 
         ConversationMessageEntity assistantMsg = saveAssistantMessage(sessionId, reply.toString(), session.getPreferredLanguage(), citations);
         return Map.of(
@@ -255,6 +272,8 @@ public class ConversationService {
                 "extractionNotice", extraction.notice() != null ? extraction.notice() : "",
                 "citations", citations,
                 "impactEvaluation", eval,
+                "intentClassification", intent,
+                "clarificationPlan", clarificationPlan != null ? clarificationPlan : Map.of(),
                 "safetyRefusal", false
         );
     }
@@ -327,6 +346,16 @@ public class ConversationService {
                     CriticalFactMapper.ValidationResult vr = criticalFactMapper.validateFactValue(def, value);
                     if (!vr.valid()) {
                         throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_FACT_VALUE", vr.reason());
+                    }
+                } else {
+                    JourneySpecDefinition.FactDefinition genericDef =
+                            ConversationFactCatalog.findGenericFactDefinition(factKey);
+                    if (genericDef != null) {
+                        CriticalFactMapper.ValidationResult vr =
+                                criticalFactMapper.validateFactValue(genericDef, value);
+                        if (!vr.valid()) {
+                            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_FACT_VALUE", vr.reason());
+                        }
                     }
                 }
             }
@@ -600,53 +629,45 @@ public class ConversationService {
         return evaluateAndPersistImpact(session, reason);
     }
 
-    private ClarificationEventEntity ensureReportedIncomeClarification(
+    private ClarificationEventEntity ensureClarification(
             SessionEntity session,
-            JourneySpecDefinition spec
+            ClarificationPlan plan
     ) {
-        if (!ConversationFactCatalog.appliesTo(spec)) {
-            return null;
-        }
-        CitizenFactEntity amount = factRepo.findBySessionIdAndFactKey(
-                session.getId(), ConversationFactCatalog.REPORTED_INCOME_AMOUNT
-        ).orElse(null);
-        CitizenFactEntity period = factRepo.findBySessionIdAndFactKey(
-                session.getId(), ConversationFactCatalog.REPORTED_INCOME_PERIOD
-        ).orElse(null);
-        if (amount == null || period == null || amount.getFactValue() == null
-                || amount.getFactValue().isBlank()
-                || amount.getState() == FactState.CONFLICTING
-                || amount.getState() == FactState.UNSUPPORTED
-                || period.getState() == FactState.CONFIRMED) {
-            return null;
+        ensureContextFact(session.getId(), plan.factKey());
+        ClarificationEventEntity existing = null;
+        for (ClarificationEventEntity event :
+                clarificationRepo.findBySessionIdAndStatus(session.getId(), "OPEN")) {
+            if (plan.factKey().equals(event.getFactKey())) {
+                existing = event;
+            } else {
+                event.setStatus("DISMISSED");
+                event.setAnsweredAt(Instant.now());
+                clarificationRepo.save(event);
+            }
         }
 
-        String question = "You said " + amount.getFactValue()
-                + ". Is that amount per month or per year?";
-        String impactSummary = "This is citizen-reported context only, not an official eligibility rule. "
-                + "The ePASS income limits remain unverified; this answer will not change the JIG decision.";
-        ClarificationEventEntity existing = clarificationRepo
-                .findBySessionIdAndStatus(session.getId(), "OPEN")
-                .stream()
-                .filter(event -> ConversationFactCatalog.REPORTED_INCOME_PERIOD.equals(event.getFactKey()))
-                .findFirst()
-                .orElse(null);
-        if (existing != null) {
-            existing.setQuestionText(question);
-            existing.setOptionsJson(toJson(List.of("MONTHLY", "ANNUAL")));
-            existing.setImpactSummary(impactSummary);
-            existing.setAskedAt(Instant.now());
-            return clarificationRepo.save(existing);
-        }
-
-        ClarificationEventEntity clarification = new ClarificationEventEntity();
+        ClarificationEventEntity clarification = existing != null
+                ? existing
+                : new ClarificationEventEntity();
         clarification.setSessionId(session.getId());
-        clarification.setFactKey(ConversationFactCatalog.REPORTED_INCOME_PERIOD);
-        clarification.setQuestionText(question);
-        clarification.setOptionsJson(toJson(List.of("MONTHLY", "ANNUAL")));
-        clarification.setImpactSummary(impactSummary);
+        clarification.setFactKey(plan.factKey());
+        clarification.setQuestionText(plan.questionText());
+        clarification.setOptionsJson(toJson(plan.options()));
+        clarification.setImpactSummary(plan.impactSummary());
         clarification.setStatus("OPEN");
+        clarification.setCitizenResponse(null);
+        clarification.setAskedAt(Instant.now());
+        clarification.setAnsweredAt(null);
         return clarificationRepo.save(clarification);
+    }
+
+    private void closeOpenClarifications(UUID sessionId) {
+        for (ClarificationEventEntity event :
+                clarificationRepo.findBySessionIdAndStatus(sessionId, "OPEN")) {
+            event.setStatus("DISMISSED");
+            event.setAnsweredAt(Instant.now());
+            clarificationRepo.save(event);
+        }
     }
 
     private CitizenFactEntity confirmClarificationFact(
@@ -730,6 +751,55 @@ public class ConversationService {
         }
         return packLoader.resolveActivePack(session.getJourneyKey(), session.getServicePackVersion(),
                 java.time.LocalDate.now()).spec();
+    }
+
+    private void applyIntentClassification(
+            UUID sessionId,
+            CitizenIntentClassification classification
+    ) {
+        if (classification.hasNeed(CitizenIntent.INCOME_CERTIFICATE)) {
+            for (String factKey : ConversationFactCatalog.incomeCertificateFactKeys()) {
+                ensureContextFact(sessionId, factKey);
+            }
+        }
+        for (Map.Entry<String, String> entry : classification.candidateFacts().entrySet()) {
+            ensureContextFact(sessionId, entry.getKey());
+            applyExtractedFact(
+                    sessionId,
+                    new GeminiSemanticService.ExtractedFact(
+                            entry.getKey(),
+                            entry.getValue(),
+                            FactState.CANDIDATE,
+                            "Deterministic citizen-intent classification"
+                    )
+            );
+        }
+    }
+
+    private CitizenFactEntity ensureContextFact(UUID sessionId, String factKey) {
+        Optional<CitizenFactEntity> existing = factRepo.findBySessionIdAndFactKey(sessionId, factKey);
+        if (existing.isPresent()) {
+            return existing.get();
+        }
+
+        JourneySpecDefinition.FactDefinition def =
+                ConversationFactCatalog.findGenericFactDefinition(factKey);
+        if (def == null) {
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "UNKNOWN_CONTEXT_FACT",
+                    "No generic fact definition exists for '" + factKey + "'");
+        }
+
+        CitizenFactEntity fact = new CitizenFactEntity();
+        fact.setSessionId(sessionId);
+        fact.setFactKey(def.factKey());
+        fact.setLabel(def.label());
+        fact.setValueType(def.valueType());
+        fact.setState(FactState.UNOBSERVED);
+        fact.setCritical(false);
+        fact.setSourceReference(def.sourceReference());
+        fact.setCandidateValuesJson(toJson(def.allowedValues()));
+        fact.setUpdatedBy("SYSTEM");
+        return factRepo.save(fact);
     }
 
     private void applyExtractedFact(UUID sessionId, GeminiSemanticService.ExtractedFact ef) {
@@ -892,11 +962,11 @@ public class ConversationService {
     }
 
     private StringBuilder buildCitizenReply(
-            String text,
             JourneySpecDefinition activeSpec,
             ImpactEvaluationResult eval,
             List<GeminiSemanticService.ExtractedFact> extractedFacts,
-            ClarificationEventEntity incomeClarification
+            CitizenIntentClassification intent,
+            ClarificationPlan clarificationPlan
     ) {
         StringBuilder reply = new StringBuilder();
         if (!extractedFacts.isEmpty()) {
@@ -905,11 +975,11 @@ public class ConversationService {
                     .append("unconfirmed critical facts.\n\n");
         }
 
-        if (incomeClarification != null) {
-            reply.append(incomeClarification.getQuestionText());
-            if (incomeClarification.getImpactSummary() != null
-                    && !incomeClarification.getImpactSummary().isBlank()) {
-                reply.append("\n").append(incomeClarification.getImpactSummary());
+        if (clarificationPlan != null) {
+            reply.append(clarificationPlan.questionText());
+            if (clarificationPlan.impactSummary() != null
+                    && !clarificationPlan.impactSummary().isBlank()) {
+                reply.append("\n").append(clarificationPlan.impactSummary());
             }
             return reply;
         }
@@ -919,21 +989,26 @@ public class ConversationService {
                         ? eval.minimumClarification()
                         : eval.citizenClarification();
 
-        boolean ePassNavigation = isEpassNavigationRequest(text)
+        boolean ePassNavigation = intent.isScholarshipIntent()
                 && activeSpec != null
                 && "telangana-epass-pms-fresh-2026-27".equals(activeSpec.journeyKey())
                 && eval.decisionStatus() == ImpactEvaluationResult.DecisionStatus.STOPPED_AND_REFERRED;
         if (ePassNavigation) {
-            reply.append("Of course! I can help you prepare for ")
+            reply.append("I can help you prepare for ")
                     .append(activeSpec.title())
                     .append(".\n\n")
-                    .append("Before preparing your checklist, I need to understand a few details ")
-                    .append("about the student.\n\n")
                     .append(eval.citizenExplanation())
                     .append("\n\n")
                     .append("We can still prepare the information and documents supported by verified ")
-                    .append("official requirements.\n\n")
-                    .append("Let's start with the most important missing detail.");
+                    .append("official requirements.");
+        } else if (intent.isStandaloneIncomeCertificateIntent()) {
+            reply.append("I recognized your request for an income certificate. ")
+                    .append("I can help organize the request, but verified standalone certificate ")
+                    .append("rules are not available in this phase.");
+        } else if (intent.hasNeed(CitizenIntent.FINANCIAL_ASSISTANCE)) {
+            reply.append("I recognized a request for financial assistance. ")
+                    .append("I will keep the request separate from official eligibility decisions ")
+                    .append("and only use confirmed facts for consequential guidance.");
         } else {
             reply.append(eval.citizenExplanation());
         }
@@ -945,12 +1020,6 @@ public class ConversationService {
             }
         }
         return reply;
-    }
-
-    private boolean isEpassNavigationRequest(String text) {
-        String lower = text == null ? "" : text.toLowerCase(Locale.ROOT);
-        return containsAny(lower, "epass", "e-pass", "post-matric", "post matric",
-                "scholarship application");
     }
 
     private boolean containsAny(String text, String... phrases) {
