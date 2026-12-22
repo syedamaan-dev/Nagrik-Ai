@@ -96,7 +96,7 @@ public class CaseFileService {
         entity.setPathway(eval.resolvedSignature().pathway());
         entity.setSafetyDisclaimer(SafetyPolicy.STANDARD_DISCLAIMER);
         if (eval.decisionStatus() == ImpactEvaluationResult.DecisionStatus.STOPPED_AND_REFERRED) {
-            entity.setReferralNote("Escalated for human review: " + eval.explanation());
+            entity.setReferralNote("Human referral recommended: " + eval.citizenExplanation());
         }
         try {
             entity.setCasePayloadJson(objectMapper.writeValueAsString(payload));

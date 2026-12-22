@@ -65,4 +65,39 @@ public class OutcomeAwareClarificationService {
                 def.impactExplanation()
         );
     }
+
+    public ImpactEvaluationResult.ClarificationPrompt selectCitizenClarification(
+            JourneySpecDefinition spec,
+            Set<String> materiallyDivergentFactKeys,
+            Map<String, JourneyImpactGateEngine.FactSnapshot> currentFacts
+    ) {
+        if (materiallyDivergentFactKeys == null || materiallyDivergentFactKeys.isEmpty()) {
+            return null;
+        }
+
+        Map<String, List<String>> depsByFact = factMapper.getWorkflowDependenciesByFact(spec);
+        String chosenKey = materiallyDivergentFactKeys.stream()
+                .max(Comparator.comparingInt(fk -> depsByFact.getOrDefault(fk, List.of()).size()))
+                .orElse(materiallyDivergentFactKeys.iterator().next());
+
+        JourneySpecDefinition.FactDefinition def =
+                factMapper.findFactDefinition(spec, chosenKey).orElse(null);
+        if (def == null || def.clarificationQuestion() == null
+                || def.clarificationQuestion().isBlank()) {
+            return null;
+        }
+
+        JourneyImpactGateEngine.FactSnapshot snap = currentFacts.get(chosenKey);
+        List<String> options = snap != null && snap.candidateValues() != null
+                && !snap.candidateValues().isEmpty()
+                ? snap.candidateValues()
+                : def.allowedValues();
+
+        return new ImpactEvaluationResult.ClarificationPrompt(
+                def.factKey(),
+                def.clarificationQuestion(),
+                options != null ? options : List.of(),
+                def.impactExplanation()
+        );
+    }
 }

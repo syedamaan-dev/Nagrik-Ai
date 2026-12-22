@@ -14,6 +14,8 @@ public record ImpactEvaluationResult(
         Map<String, String> nodeHoldReasons,
         ClarificationPrompt minimumClarification,
         String explanation,
+        String citizenExplanation,
+        ClarificationPrompt citizenClarification,
         List<JourneySpecDefinition.SourceCitation> citations,
         List<String> containedRuleKeys,
         String packKey,
@@ -58,6 +60,7 @@ public record ImpactEvaluationResult(
     ) {
         this(decisionStatus, materialDivergenceDetected, affectedFactKeys, scenarios,
                 resolvedSignature, heldNodeKeys, runnableNodeKeys, nodeHoldReasons,
-                minimumClarification, explanation, List.of(), List.of(), null, null, false);
+                minimumClarification, explanation, explanation, null,
+                List.of(), List.of(), null, null, false);
     }
 }

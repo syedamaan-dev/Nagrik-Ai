@@ -116,6 +116,9 @@ public class JourneyImpactGateEngine {
                 ? null
                 : clarificationService.selectMinimumClarification(
                         spec, materiallyDivergentFactKeys, unsupportedFacts, currentFacts);
+        ImpactEvaluationResult.ClarificationPrompt citizenClarification =
+                clarificationService.selectCitizenClarification(
+                        spec, materiallyDivergentFactKeys, currentFacts);
 
         // 5. Compute and sanitize resolved output signature (preserving citations & document statuses)
         OutputSignature rawSignature = counterfactualEvaluator.computeSignature(spec, confirmedValues);
@@ -125,30 +128,42 @@ public class JourneyImpactGateEngine {
 
         ImpactEvaluationResult.DecisionStatus status;
         String explanation;
+        String citizenExplanation;
         if (packExpired) {
             status = ImpactEvaluationResult.DecisionStatus.STOPPED_AND_REFERRED;
             explanation = "Active service pack '" + spec.journeyKey() + "' v" + spec.version()
                     + " expired on " + spec.effectiveTo() + ". Dependent steps are stopped pending updated verification.";
+            citizenExplanation = "This service preparation is paused because the available service information is out of date. "
+                    + "Please refer to the official service office for updated requirements.";
         } else if (!unsupportedFacts.isEmpty()) {
             status = ImpactEvaluationResult.DecisionStatus.STOPPED_AND_REFERRED;
             explanation = "One or more critical facts are marked UNSUPPORTED (" + String.join(", ", unsupportedFacts)
                     + "). Dependent steps are stopped and human referral is recommended.";
+            citizenExplanation = "A critical detail is marked for human review. "
+                    + "We will keep the preparation safe and show the verified requirements without claiming eligibility.";
         } else if (!containedRuleKeys.isEmpty()) {
             status = ImpactEvaluationResult.DecisionStatus.STOPPED_AND_REFERRED;
             explanation = "One or more consequential rules are UNKNOWN, CONFLICTING, EXPIRED, or UNSUPPORTED ("
                     + String.join(", ", containedRuleKeys)
                     + "). Dependent steps are contained and human verification is required.";
+            citizenExplanation = "Some eligibility conditions cannot be sufficiently verified from the available official sources. "
+                    + "I cannot confirm scholarship eligibility or approval, but I can still help prepare verified information and documents.";
         } else if (!materiallyDivergentFactKeys.isEmpty() && !containment.runnableNodeKeys().isEmpty()) {
             status = ImpactEvaluationResult.DecisionStatus.CONTAINED_WITH_PARTIAL_PROGRESS;
             explanation = "Counterfactual evaluation found material outcome divergence for: "
                     + String.join(", ", materiallyDivergentFactKeys)
                     + ". Dependent steps are held while independent steps remain runnable.";
+            citizenExplanation = "Some details can change the preparation pathway. "
+                    + "Independent steps can continue while the dependent steps remain on hold.";
         } else if (!materiallyDivergentFactKeys.isEmpty()) {
             status = ImpactEvaluationResult.DecisionStatus.CLARIFICATION_REQUIRED;
             explanation = "Clarification required for: " + String.join(", ", materiallyDivergentFactKeys) + ".";
+            citizenExplanation = "I need one targeted detail before I can safely continue.";
         } else {
             status = ImpactEvaluationResult.DecisionStatus.SAFE_TO_PROCEED;
             explanation = "No material outcome divergence remains. All workflow steps are safe to proceed for citizen readiness review.";
+            citizenExplanation = "The available critical details are confirmed. "
+                    + "Your service-readiness checklist and mock summary are ready for review.";
         }
 
         return new ImpactEvaluationResult(
@@ -162,6 +177,8 @@ public class JourneyImpactGateEngine {
                 containment.holdReasons(),
                 minClarification,
                 explanation,
+                citizenExplanation,
+                citizenClarification,
                 resolvedSignature != null ? resolvedSignature.citations() : List.of(),
                 containedRuleKeys,
                 spec.journeyKey(),

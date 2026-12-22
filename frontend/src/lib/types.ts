@@ -133,6 +133,8 @@ export interface ImpactEvaluationResult {
   nodeHoldReasons: Record<string, string>;
   minimumClarification?: ClarificationPrompt | null;
   explanation: string;
+  citizenExplanation?: string;
+  citizenClarification?: ClarificationPrompt | null;
   citations?: SourceCitation[];
   containedRuleKeys?: string[];
   packKey?: string | null;

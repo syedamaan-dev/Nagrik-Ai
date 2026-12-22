@@ -245,33 +245,8 @@ public class ConversationService {
         // Deterministic JIG evaluation
         ImpactEvaluationResult eval = evaluateAndPersistImpact(session, "CITIZEN_TURN");
 
-        // Build response strictly aligned with JIG outcome
-        StringBuilder reply = new StringBuilder();
-        if (!extraction.facts().isEmpty()) {
-            reply.append("I noted candidate detail(s) from your message. Please confirm them in the Facts panel — I will never silently assume unconfirmed critical facts.\n\n");
-        }
-        if (incomeClarification != null) {
-            reply.append(incomeClarification.getQuestionText());
-            if (incomeClarification.getImpactSummary() != null
-                    && !incomeClarification.getImpactSummary().isBlank()) {
-                reply.append("\n").append(incomeClarification.getImpactSummary());
-            }
-            reply.append("\n\n");
-        }
-        if (eval.minimumClarification() != null) {
-            reply.append(eval.minimumClarification().questionText())
-                    .append("\nWhy this matters: ").append(eval.minimumClarification().impactSummary());
-        } else {
-            reply.append(switch (eval.decisionStatus()) {
-                case SAFE_TO_PROCEED ->
-                        "All critical facts are confirmed with no material outcome divergence. Your service-readiness checklist and mock summary are ready for review.";
-                case STOPPED_AND_REFERRED -> eval.explanation();
-                case CONTAINED_WITH_PARTIAL_PROGRESS ->
-                        "Some preparation steps can continue, but dependent steps remain on hold until the unresolved information is reviewed.";
-                case CLARIFICATION_REQUIRED ->
-                        "I need one more detail before I can safely continue. Please review the open clarification.";
-            });
-        }
+        StringBuilder reply = buildCitizenReply(
+                text, activeSpec, eval, extraction.facts(), incomeClarification);
 
         ConversationMessageEntity assistantMsg = saveAssistantMessage(sessionId, reply.toString(), session.getPreferredLanguage(), citations);
         return Map.of(
@@ -447,7 +422,7 @@ public class ConversationService {
         ImpactEvaluationResult evaluation = evaluateAndPersistImpact(session, "CLARIFICATION_ANSWERED:" + factKey);
         ConversationMessageEntity assistantMessage = saveAssistantMessage(
                 sessionId,
-                "Thank you. I recorded your confirmation. " + evaluation.explanation(),
+                "Thank you. I recorded your confirmation. " + evaluation.citizenExplanation(),
                 session.getPreferredLanguage(),
                 List.of()
         );
@@ -478,7 +453,7 @@ public class ConversationService {
         ImpactEvaluationResult eval = evaluateAndPersistImpact(session, "CLARIFICATION_ANSWERED:" + clarificationId);
         ConversationMessageEntity assistantMessage = saveAssistantMessage(
                 session.getId(),
-                "Thank you. I recorded your confirmation. " + eval.explanation(),
+                "Thank you. I recorded your confirmation. " + eval.citizenExplanation(),
                 session.getPreferredLanguage(),
                 List.of()
         );
@@ -561,8 +536,12 @@ public class ConversationService {
         }
 
         // Persist open clarification if needed
-        if (eval.minimumClarification() != null) {
-            String key = eval.minimumClarification().factKey();
+        ImpactEvaluationResult.ClarificationPrompt prompt =
+                eval.minimumClarification() != null
+                        ? eval.minimumClarification()
+                        : eval.citizenClarification();
+        if (prompt != null) {
+            String key = prompt.factKey();
             boolean alreadyOpen = clarificationRepo.findBySessionIdAndStatus(session.getId(), "OPEN")
                     .stream().anyMatch(c -> c.getFactKey().equals(key));
             if (!alreadyOpen) {
@@ -570,9 +549,9 @@ public class ConversationService {
                 ce.setSessionId(session.getId());
                 ce.setImpactEvaluationId(record.getId());
                 ce.setFactKey(key);
-                ce.setQuestionText(eval.minimumClarification().questionText());
-                ce.setOptionsJson(toJson(eval.minimumClarification().options()));
-                ce.setImpactSummary(eval.minimumClarification().impactSummary());
+                ce.setQuestionText(prompt.questionText());
+                ce.setOptionsJson(toJson(prompt.options()));
+                ce.setImpactSummary(prompt.impactSummary());
                 ce.setStatus("OPEN");
                 clarificationRepo.save(ce);
             }
@@ -910,6 +889,68 @@ public class ConversationService {
                         java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE)
                 .matcher(lower)
                 .find();
+    }
+
+    private StringBuilder buildCitizenReply(
+            String text,
+            JourneySpecDefinition activeSpec,
+            ImpactEvaluationResult eval,
+            List<GeminiSemanticService.ExtractedFact> extractedFacts,
+            ClarificationEventEntity incomeClarification
+    ) {
+        StringBuilder reply = new StringBuilder();
+        if (!extractedFacts.isEmpty()) {
+            reply.append("I noted candidate detail(s) from your message. ")
+                    .append("Please confirm them in the Facts panel — I will never silently assume ")
+                    .append("unconfirmed critical facts.\n\n");
+        }
+
+        if (incomeClarification != null) {
+            reply.append(incomeClarification.getQuestionText());
+            if (incomeClarification.getImpactSummary() != null
+                    && !incomeClarification.getImpactSummary().isBlank()) {
+                reply.append("\n").append(incomeClarification.getImpactSummary());
+            }
+            return reply;
+        }
+
+        ImpactEvaluationResult.ClarificationPrompt prompt =
+                eval.minimumClarification() != null
+                        ? eval.minimumClarification()
+                        : eval.citizenClarification();
+
+        boolean ePassNavigation = isEpassNavigationRequest(text)
+                && activeSpec != null
+                && "telangana-epass-pms-fresh-2026-27".equals(activeSpec.journeyKey())
+                && eval.decisionStatus() == ImpactEvaluationResult.DecisionStatus.STOPPED_AND_REFERRED;
+        if (ePassNavigation) {
+            reply.append("Of course! I can help you prepare for ")
+                    .append(activeSpec.title())
+                    .append(".\n\n")
+                    .append("Before preparing your checklist, I need to understand a few details ")
+                    .append("about the student.\n\n")
+                    .append(eval.citizenExplanation())
+                    .append("\n\n")
+                    .append("We can still prepare the information and documents supported by verified ")
+                    .append("official requirements.\n\n")
+                    .append("Let's start with the most important missing detail.");
+        } else {
+            reply.append(eval.citizenExplanation());
+        }
+
+        if (prompt != null) {
+            reply.append("\n\n").append(prompt.questionText());
+            if (prompt.impactSummary() != null && !prompt.impactSummary().isBlank()) {
+                reply.append("\nWhy this matters: ").append(prompt.impactSummary());
+            }
+        }
+        return reply;
+    }
+
+    private boolean isEpassNavigationRequest(String text) {
+        String lower = text == null ? "" : text.toLowerCase(Locale.ROOT);
+        return containsAny(lower, "epass", "e-pass", "post-matric", "post matric",
+                "scholarship application");
     }
 
     private boolean containsAny(String text, String... phrases) {

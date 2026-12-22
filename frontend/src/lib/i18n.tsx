@@ -90,6 +90,14 @@ const messages: Record<string, Partial<Record<SupportedLanguage, string>>> = {
   "JIG Decision": { "hi-IN": "JIG निर्णय", "te-IN": "JIG నిర్ణయం" },
   "Divergence:": { "hi-IN": "परिणाम में अंतर:", "te-IN": "ఫలిత వ్యత్యాసం:" },
   "Readiness Notice:": { "hi-IN": "तैयारी सूचना:", "te-IN": "సిద్ధత సూచన:" },
+  "Missing Information:": {
+    "hi-IN": "अपूर्ण जानकारी:",
+    "te-IN": "తప్పిపోయిన సమాచారం:",
+  },
+  "Review preliminary checklist": {
+    "hi-IN": "प्रारंभिक जाँच सूची देखें",
+    "te-IN": "ప్రాథమిక చెక్‌లిస్ట్‌ను చూడండి",
+  },
   "Pending / Conflicting Rules:": {
     "hi-IN": "लंबित / परस्पर विरोधी नियम:",
     "te-IN": "పెండింగ్ / విరుద్ధ నియమాలు:",

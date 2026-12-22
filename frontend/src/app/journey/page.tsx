@@ -499,8 +499,10 @@ export default function CitizenJourneyPage() {
                 }`}
               >
                 <div className="mb-1 flex items-center justify-between text-[10px] font-semibold uppercase opacity-75">
-                  <span>
-                    {msg.sender} · {msg.modality}
+                  <span className="inline-flex items-center gap-1">
+                    <span>{msg.sender}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{msg.modality === "TEXT" ? "Text" : msg.modality}</span>
                   </span>
                   {msg.sender === "ASSISTANT" && (
                     <button
@@ -830,7 +832,7 @@ export default function CitizenJourneyPage() {
                       </div>
                       <p className="mt-1 text-xs text-slate-700">
                         {language === "en-IN"
-                          ? latestEval.explanation
+                          ? latestEval.citizenExplanation || latestEval.explanation
                           : t("See the translated explanation in the conversation above.")}
                       </p>
                       {latestEval.decisionStatus === "STOPPED_AND_REFERRED" && (
@@ -841,13 +843,18 @@ export default function CitizenJourneyPage() {
                             Dependent steps are contained until authoritative
                             verification is available.
                           </div>
-                          {latestEval.containedRuleKeys &&
-                            latestEval.containedRuleKeys.length > 0 && (
+                          {latestEval.affectedFactKeys &&
+                            latestEval.affectedFactKeys.length > 0 && (
                               <div>
-                                <strong>{t("Pending / Conflicting Rules:")}</strong>{" "}
-                                <span className="font-mono text-[10px]">
-                                  {latestEval.containedRuleKeys.join(", ")}
-                                </span>
+                                <strong>{t("Missing Information:")}</strong>{" "}
+                                {latestEval.affectedFactKeys
+                                  .map(
+                                    (key) =>
+                                      snapshot?.facts.find(
+                                        (fact) => fact.factKey === key
+                                      )?.label || key
+                                  )
+                                  .join(", ")}
                               </div>
                             )}
                           <div>
@@ -862,6 +869,13 @@ export default function CitizenJourneyPage() {
                               {latestEval.citations.length} trace link(s)
                             </div>
                           )}
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab("checklist")}
+                            className="mt-2 rounded-lg bg-nagrik-navy px-3 py-1.5 text-xs font-semibold text-white hover:bg-nagrik-blue"
+                          >
+                            {t("Review preliminary checklist")}
+                          </button>
                           {latestEval.citations && latestEval.citations.length > 0 && (
                             <ul className="mt-2 space-y-1 border-t border-rose-200 pt-2">
                               {latestEval.citations.map((citation, index) => (
@@ -1075,7 +1089,7 @@ export default function CitizenJourneyPage() {
                       <strong>{t("JIG Decision")}:</strong> {t(latestEval.decisionStatus)}
                       <p className="mt-1 text-slate-700">
                         {language === "en-IN"
-                          ? latestEval.explanation
+                          ? latestEval.citizenExplanation || latestEval.explanation
                           : snapshot?.messages
                               .filter((message) => message.sender === "ASSISTANT")
                               .at(-1)?.content || t("See the translated explanation in the conversation above.")}

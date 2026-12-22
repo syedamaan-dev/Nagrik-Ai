@@ -213,6 +213,7 @@ class CitizenControllerHttpTest {
             if (ConversationFactCatalog.REPORTED_INCOME_AMOUNT.equals(fact.path("factKey").asString())) {
                 amountFact = fact;
             }
+
         }
         for (JsonNode clarification : snapshot.path("openClarifications")) {
             if (ConversationFactCatalog.REPORTED_INCOME_PERIOD.equals(clarification.path("factKey").asString())) {
@@ -238,6 +239,55 @@ class CitizenControllerHttpTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.facts[?(@.factKey == 'reported_income_amount')].state").value(hasItem("CONFIRMED")))
                 .andExpect(jsonPath("$.latestImpactEvaluation.decisionStatus").value("STOPPED_AND_REFERRED"));
+    }
+
+    @Test
+    void ePassNavigationReturnsUsefulCitizenReplyWhileJigRemainsReferred() throws Exception {
+        MockMvc mvc = mockMvc();
+        MvcResult createRes = mvc.perform(post("/api/v1/sessions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"preferredLanguage\":\"en-IN\",\"channel\":\"WEB_TEXT\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String sessionId = objectMapper.readTree(createRes.getResponse().getContentAsString())
+                .path("id").asString();
+
+        MvcResult turnRes = mvc.perform(post("/api/v1/text/turn")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sessionId\":\"" + sessionId
+                                + "\",\"text\":\"I have to apply ePASS\",\"languageCode\":\"en-IN\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.impactEvaluation.decisionStatus").value("STOPPED_AND_REFERRED"))
+                .andExpect(jsonPath("$.impactEvaluation.citizenClarification.factKey").exists())
+                .andExpect(jsonPath("$.impactEvaluation.citizenExplanation",
+                        containsString("cannot confirm scholarship eligibility")))
+                .andReturn();
+
+        JsonNode turn = objectMapper.readTree(turnRes.getResponse().getContentAsString());
+        String assistant = turn.path("assistantMessage").path("content").asString();
+        assertTrue(assistant.contains("Of course!"));
+        assertTrue(assistant.contains("Telangana ePASS"));
+        assertTrue(assistant.contains("Let's start with the most important missing detail."));
+        assertFalse(assistant.contains("rule_eligibility_thresholds_unverified_202627"));
+
+        MvcResult snapshotRes = mvc.perform(get("/api/v1/sessions/" + sessionId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.openClarifications", hasSize(greaterThanOrEqualTo(1))))
+                .andReturn();
+        JsonNode snapshot = objectMapper.readTree(snapshotRes.getResponse().getContentAsString());
+        JsonNode clarification = snapshot.path("openClarifications").get(0);
+        assertTrue(clarification.path("questionText").asString().length() > 10);
+        JsonNode options = objectMapper.readTree(clarification.path("optionsJson").asString());
+        assertTrue(options.size() > 0);
+
+        mvc.perform(post("/api/v1/clarifications/" + clarification.path("id").asString() + "/answer")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"answerValue\":\"" + options.get(0).asString() + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.updatedFact.state").value("CONFIRMED"))
+                .andExpect(jsonPath("$.impactEvaluation.decisionStatus").value("STOPPED_AND_REFERRED"))
+                .andExpect(jsonPath("$.assistantMessage.content",
+                        not(containsString("rule_eligibility_thresholds_unverified_202627"))));
     }
 
     @Test
