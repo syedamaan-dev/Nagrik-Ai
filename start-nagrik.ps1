@@ -1,11 +1,9 @@
-# NAGRIK — Persistent Local Launcher (MySQL 8 + Spring Boot + Next.js)
+# NAGRIK — Persistent Local Launcher (PostgreSQL + Spring Boot + Next.js)
 # Starts independent processes that stay running after the shell/agent finishes.
 # Avoids duplicate instances and never prints secrets or modifies existing data.
 $ErrorActionPreference = "Stop"
 
 $RootDir = $PSScriptRoot
-$MySqlExe = "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysqld.exe"
-$MySqlIni = "$env:LOCALAPPDATA\NAGRIK\mysql8\my.ini"
 $BackendJar = "$RootDir\backend\target\nagrik-backend-0.1.0-SNAPSHOT.jar"
 $BackendEnv = "$RootDir\backend\.env"
 $FrontendDir = "$RootDir\frontend"
@@ -22,26 +20,7 @@ function Test-TcpPort([string]$HostName, [int]$Port) {
     }
 }
 
-# 1. MySQL 8.0.46 (127.0.0.1:3306)
-if (Test-TcpPort "127.0.0.1" 3306) {
-    Write-Host "[OK] MySQL already listening on 127.0.0.1:3306"
-} else {
-    if (-not (Test-Path $MySqlExe) -or -not (Test-Path $MySqlIni)) {
-        throw "MySQL binary or existing config not found at $MySqlIni"
-    }
-    Write-Host "[START] Starting MySQL 8.0.46 from $MySqlIni ..."
-    Start-Process -FilePath $MySqlExe -ArgumentList "--defaults-file=`"$MySqlIni`"" -WindowStyle Minimized
-    for ($i = 0; $i -lt 30; $i++) {
-        Start-Sleep -Seconds 1
-        if (Test-TcpPort "127.0.0.1" 3306) { break }
-    }
-    if (-not (Test-TcpPort "127.0.0.1" 3306)) {
-        throw "MySQL did not open port 3306 within 30 seconds."
-    }
-    Write-Host "[OK] MySQL listening on 127.0.0.1:3306"
-}
-
-# 2. Spring Boot Backend (port 8080)
+# 1. Spring Boot Backend (port 8080)
 if (Test-TcpPort "127.0.0.1" 8080) {
     Write-Host "[OK] Backend already listening on port 8080"
 } else {
@@ -82,7 +61,7 @@ java -jar '$BackendJar' --spring.profiles.active=dev --server.port=8080
     Write-Host "[OK] Backend UP on http://localhost:8080"
 }
 
-# 3. Next.js Frontend (port 3000)
+# 2. Next.js Frontend (port 3000)
 if (Test-TcpPort "127.0.0.1" 3000) {
     Write-Host "[OK] Frontend already listening on port 3000"
 } else {
@@ -98,7 +77,7 @@ if (Test-TcpPort "127.0.0.1" 3000) {
     Write-Host "[OK] Frontend listening on http://localhost:3000"
 }
 
-# 4. Verify live endpoints
+# 3. Verify live endpoints
 $health = Invoke-RestMethod -Uri "http://localhost:8080/api/v1/health" -TimeoutSec 5
 Write-Host "[HEALTH] $($health | ConvertTo-Json -Compress)"
 foreach ($route in @("/", "/journey", "/admin")) {

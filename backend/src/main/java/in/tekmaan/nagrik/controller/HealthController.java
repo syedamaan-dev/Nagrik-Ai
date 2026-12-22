@@ -3,6 +3,9 @@ package in.tekmaan.nagrik.controller;
 import in.tekmaan.nagrik.config.NagrikProperties;
 import in.tekmaan.nagrik.gemini.GeminiSemanticService;
 import in.tekmaan.nagrik.speech.SpeechProvider;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -15,6 +18,8 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v1")
 public class HealthController {
+
+    private static final Logger log = LoggerFactory.getLogger(HealthController.class);
 
     private final NagrikProperties properties;
     private final JdbcClient jdbcClient;
@@ -40,7 +45,7 @@ public class HealthController {
         boolean geminiConfigured = properties.gemini() != null && properties.gemini().isConfigured();
 
         Map<String, Object> integrations = new LinkedHashMap<>();
-        integrations.put("mysqlConnected", dbConnected);
+        integrations.put("postgresqlConnected", dbConnected);
         integrations.put("sarvamConfigured", sarvamConfigured);
         integrations.put("sarvamStatus", speechProvider.getLastStatus());
         if (speechProvider.getLastMessage() != null) {
@@ -69,7 +74,8 @@ public class HealthController {
         try {
             Integer result = jdbcClient.sql("SELECT 1").query(Integer.class).single();
             return Integer.valueOf(1).equals(result);
-        } catch (Exception ex) {
+        } catch (DataAccessException ex) {
+            log.warn("PostgreSQL health check failed", ex);
             return false;
         }
     }

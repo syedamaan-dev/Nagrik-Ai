@@ -16,12 +16,15 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.DependsOn;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 /**
- * Manages persisted service packs, source documents, and source chunks in MySQL.
+ * Manages persisted service packs, source documents, and source chunks in PostgreSQL.
  * Seeds the source-grounded Telangana ePASS 2026-27 pack idempotently on startup,
  * and seeds the synthetic demo fixture ONLY when nagrik.packs.allow-synthetic-dev=true.
  */
@@ -39,6 +42,7 @@ public class KnowledgeService {
     private final ServicePackLoaderService packLoader;
     private final SyntheticJourneyCatalog syntheticCatalog;
     private final NagrikProperties properties;
+    private final TransactionTemplate transactionTemplate;
 
     public KnowledgeService(
             ServicePackRepository packRepo,
@@ -46,7 +50,8 @@ public class KnowledgeService {
             SourceChunkRepository chunkRepo,
             ServicePackLoaderService packLoader,
             SyntheticJourneyCatalog syntheticCatalog,
-            NagrikProperties properties
+            NagrikProperties properties,
+            PlatformTransactionManager transactionManager
     ) {
         this.packRepo = packRepo;
         this.docRepo = docRepo;
@@ -54,48 +59,51 @@ public class KnowledgeService {
         this.packLoader = packLoader;
         this.syntheticCatalog = syntheticCatalog;
         this.properties = properties;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
     @PostConstruct
     public void seedPacksIfMissing() {
-        seedEpassPackIdempotently();
-        seedSyntheticFixtureIfAllowedAndMissing();
+        transactionTemplate.executeWithoutResult(status -> {
+            seedEpassPackIdempotently();
+            seedSyntheticFixtureIfAllowedAndMissing();
+        });
     }
 
     private void seedEpassPackIdempotently() {
         if (packRepo.findByPackKeyAndVersion(EPASS_PACK_KEY, 1).isPresent()) {
             return;
         }
-        try {
-            ClassPathResource resource = new ClassPathResource(EPASS_RESOURCE_PATH);
-            if (!resource.exists()) {
-                log.warn("ePASS pack resource not found at {}", EPASS_RESOURCE_PATH);
-                return;
-            }
-            String json = resource.getContentAsString(StandardCharsets.UTF_8);
-            ServicePackEntity pack = packLoader.saveValidatedPack(EPASS_PACK_KEY, 1, json, true, null);
-
-            SourceDocumentEntity doc1 = new SourceDocumentEntity();
-            doc1.setServicePackId(pack.getId());
-            doc1.setTitle("Fresh Registration 2026-27 Pre-Requisites (telanganaepass.cgg.gov.in)");
-            doc1.setDocumentCode("SRC-TG-EPASS-FRESH-202627");
-            doc1.setExtractionStatus("VERIFIED");
-            doc1.setMimeType("text/html");
-            doc1.setRawText("Official Telangana ePASS Fresh Registration 2026-27 pre-requisites and upload list.");
-            doc1 = docRepo.save(doc1);
-
-            saveChunk(pack.getId(), doc1.getId(), 1, "FreshRegistration202627.do §1-§6",
-                    "Official 2026-27 Pre-Requisites: SSC hall ticket/year/pass type; Student Aadhaar (no number collected in NAGRIK); MeeSeva Caste Certificate; MeeSeva Income Certificate issued after 01-04-2025; Nationalized Bank account (not required for EBC students); Mobile number for OTP.",
-                    "ssc,aadhaar,caste,income,bank,ebc,otp,fresh,epass,scholarship");
-            saveChunk(pack.getId(), doc1.getId(), 2, "FreshRegistration202627.do §7-§11",
-                    "7 consecutive years Study/Bonafide certificate; CET allotment order for CET courses; Intermediate students require BIE online admission by College Principal; Study gap residence determined by MRO; Fresh deadline notice on epassonlinelinks.jsp: 31-03-2027.",
-                    "study,bonafide,seven,cet,allotment,intermediate,bie,gap,mro,deadline");
-
-            log.info("Seeded source-grounded pack '{}' v1 (checksum={})", EPASS_PACK_KEY,
-                    pack.getChecksum() != null ? pack.getChecksum().substring(0, 12) : "n/a");
-        } catch (Exception ex) {
-            log.error("Failed to seed ePASS pack: {}", ex.getMessage());
+        ClassPathResource resource = new ClassPathResource(EPASS_RESOURCE_PATH);
+        if (!resource.exists()) {
+            throw new IllegalStateException("Required ePASS service-pack resource not found at " + EPASS_RESOURCE_PATH);
         }
+        String json;
+        try {
+            json = resource.getContentAsString(StandardCharsets.UTF_8);
+        } catch (IOException ex) {
+            throw new IllegalStateException("Failed to read ePASS service-pack resource " + EPASS_RESOURCE_PATH, ex);
+        }
+        ServicePackEntity pack = packLoader.saveValidatedPack(EPASS_PACK_KEY, 1, json, true, null);
+
+        SourceDocumentEntity doc1 = new SourceDocumentEntity();
+        doc1.setServicePackId(pack.getId());
+        doc1.setTitle("Fresh Registration 2026-27 Pre-Requisites (telanganaepass.cgg.gov.in)");
+        doc1.setDocumentCode("SRC-TG-EPASS-FRESH-202627");
+        doc1.setExtractionStatus("VERIFIED");
+        doc1.setMimeType("text/html");
+        doc1.setRawText("Official Telangana ePASS Fresh Registration 2026-27 pre-requisites and upload list.");
+        doc1 = docRepo.save(doc1);
+
+        saveChunk(pack.getId(), doc1.getId(), 1, "FreshRegistration202627.do §1-§6",
+                "Official 2026-27 Pre-Requisites: SSC hall ticket/year/pass type; Student Aadhaar (no number collected in NAGRIK); MeeSeva Caste Certificate; MeeSeva Income Certificate issued after 01-04-2025; Nationalized Bank account (not required for EBC students); Mobile number for OTP.",
+                "ssc,aadhaar,caste,income,bank,ebc,otp,fresh,epass,scholarship");
+        saveChunk(pack.getId(), doc1.getId(), 2, "FreshRegistration202627.do §7-§11",
+                "7 consecutive years Study/Bonafide certificate; CET allotment order for CET courses; Intermediate students require BIE online admission by College Principal; Study gap residence determined by MRO; Fresh deadline notice on epassonlinelinks.jsp: 31-03-2027.",
+                "study,bonafide,seven,cet,allotment,intermediate,bie,gap,mro,deadline");
+
+        log.info("Seeded source-grounded pack '{}' v1 (checksum={})", EPASS_PACK_KEY,
+                pack.getChecksum() != null ? pack.getChecksum().substring(0, 12) : "n/a");
     }
 
     private void seedSyntheticFixtureIfAllowedAndMissing() {

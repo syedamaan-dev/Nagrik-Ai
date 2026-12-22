@@ -46,7 +46,7 @@ public class ClarificationEventRepository {
                     SET status = ?, citizen_response = ?, answered_at = ?
                     WHERE id = ?
                     """)
-                    .params(e.getStatus(), e.getCitizenResponse(), toTimestamp(e.getAnsweredAt()), toStr(e.getId()))
+                    .params(e.getStatus(), e.getCitizenResponse(), toTimestamp(e.getAnsweredAt()), toUuid(e.getId()))
                     .update();
         } else {
             if (e.getAskedAt() == null) e.setAskedAt(Instant.now());
@@ -61,7 +61,7 @@ public class ClarificationEventRepository {
                     question_text, options_json, impact_summary, status, citizen_response, asked_at, answered_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """)
-                .params(toStr(e.getId()), toStr(e.getSessionId()), toStr(e.getImpactEvaluationId()),
+                .params(toUuid(e.getId()), toUuid(e.getSessionId()), toUuid(e.getImpactEvaluationId()),
                         e.getFactKey(), e.getQuestionText(), e.getOptionsJson(), e.getImpactSummary(),
                         e.getStatus(), e.getCitizenResponse(), toTimestamp(e.getAskedAt()), toTimestamp(e.getAnsweredAt()))
                 .update();
@@ -69,21 +69,21 @@ public class ClarificationEventRepository {
 
     public Optional<ClarificationEventEntity> findById(UUID id) {
         return jdbc.sql("SELECT * FROM clarification_events WHERE id = ?")
-                .param(toStr(id))
+                .param(toUuid(id))
                 .query(MAPPER)
                 .optional();
     }
 
     public List<ClarificationEventEntity> findBySessionIdOrderByAskedAtDesc(UUID sessionId) {
         return jdbc.sql("SELECT * FROM clarification_events WHERE session_id = ? ORDER BY asked_at DESC")
-                .param(toStr(sessionId))
+                .param(toUuid(sessionId))
                 .query(MAPPER)
                 .list();
     }
 
     public List<ClarificationEventEntity> findBySessionIdAndStatus(UUID sessionId, String status) {
         return jdbc.sql("SELECT * FROM clarification_events WHERE session_id = ? AND status = ? ORDER BY asked_at ASC")
-                .params(toStr(sessionId), status)
+                .params(toUuid(sessionId), status)
                 .query(MAPPER)
                 .list();
     }

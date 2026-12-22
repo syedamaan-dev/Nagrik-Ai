@@ -51,7 +51,7 @@ public class AuditEventRepository {
                     event_action, resource_type, resource_id, details_json, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """)
-                .params(toStr(e.getId()), toStr(e.getSessionId()), e.getActorId(), e.getActorRole(),
+                .params(toUuid(e.getId()), toUuid(e.getSessionId()), e.getActorId(), e.getActorRole(),
                         e.getEventCategory(), e.getEventAction(), e.getResourceType(),
                         e.getResourceId(), e.getDetailsJson(), toTimestamp(e.getCreatedAt()))
                 .update();
@@ -60,7 +60,7 @@ public class AuditEventRepository {
 
     public List<AuditEventEntity> findBySessionIdOrderByCreatedAtDesc(UUID sessionId) {
         return jdbc.sql("SELECT * FROM audit_events WHERE session_id = ? ORDER BY created_at DESC")
-                .param(toStr(sessionId))
+                .param(toUuid(sessionId))
                 .query(MAPPER)
                 .list();
     }

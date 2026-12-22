@@ -51,7 +51,7 @@ public class WorkflowNodeRepository {
                     """)
                     .params(e.getTitle(), e.getDescription(), e.getSequenceOrder(), e.getDependsOnFactsCsv(),
                             e.getStatus(), e.getHoldReason(), e.isCanProceedIndependently(),
-                            toTimestamp(e.getUpdatedAt()), toStr(e.getId()))
+                            toTimestamp(e.getUpdatedAt()), toUuid(e.getId()))
                     .update();
         } else {
             e.setUpdatedAt(now);
@@ -66,7 +66,7 @@ public class WorkflowNodeRepository {
                     sequence_order, depends_on_facts_csv, status, hold_reason, can_proceed_independently, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """)
-                .params(toStr(e.getId()), toStr(e.getSessionId()), e.getNodeKey(), e.getTitle(),
+                .params(toUuid(e.getId()), toUuid(e.getSessionId()), e.getNodeKey(), e.getTitle(),
                         e.getDescription(), e.getSequenceOrder(), e.getDependsOnFactsCsv(),
                         e.getStatus(), e.getHoldReason(), e.isCanProceedIndependently(),
                         toTimestamp(e.getUpdatedAt()))
@@ -75,14 +75,14 @@ public class WorkflowNodeRepository {
 
     public Optional<WorkflowNodeEntity> findById(UUID id) {
         return jdbc.sql("SELECT * FROM workflow_nodes WHERE id = ?")
-                .param(toStr(id))
+                .param(toUuid(id))
                 .query(MAPPER)
                 .optional();
     }
 
     public List<WorkflowNodeEntity> findBySessionIdOrderBySequenceOrderAsc(UUID sessionId) {
         return jdbc.sql("SELECT * FROM workflow_nodes WHERE session_id = ? ORDER BY sequence_order ASC")
-                .param(toStr(sessionId))
+                .param(toUuid(sessionId))
                 .query(MAPPER)
                 .list();
     }

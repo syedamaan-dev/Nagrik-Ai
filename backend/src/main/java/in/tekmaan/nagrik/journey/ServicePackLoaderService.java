@@ -17,7 +17,7 @@ import java.util.*;
 
 /**
  * Runtime loader, validator, publisher, and rollback manager for versioned
- * NAGRIK service packs stored in MySQL via Spring JdbcClient.
+ * NAGRIK service packs stored in PostgreSQL via Spring JdbcClient.
  */
 @Service
 public class ServicePackLoaderService {
@@ -211,7 +211,7 @@ public class ServicePackLoaderService {
     }
 
     /**
-     * Validates and persists a versioned service pack into MySQL.
+     * Validates and persists a versioned service pack into PostgreSQL.
      */
     @Transactional
     public ServicePackEntity saveValidatedPack(
@@ -265,7 +265,7 @@ public class ServicePackLoaderService {
     }
 
     /**
-     * Resolves an active, published, effective service pack from MySQL.
+     * Resolves an active, published, effective service pack from PostgreSQL.
      * NEVER silently falls back to SyntheticJourneyCatalog.
      */
     public LoadedServicePack resolveActivePack(String packKey, Integer requestedVersion, LocalDate asOf) {

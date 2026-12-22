@@ -51,7 +51,7 @@ public class ServiceReadinessCaseRepository {
                     """)
                     .params(e.getReadinessStatus(), e.getPathway(), e.getCasePayloadJson(),
                             e.getSafetyDisclaimer(), e.getReferralNote(),
-                            toTimestamp(e.getUpdatedAt()), toStr(e.getId()))
+                            toTimestamp(e.getUpdatedAt()), toUuid(e.getId()))
                     .update();
         } else {
             if (e.getGeneratedAt() == null) e.setGeneratedAt(now);
@@ -67,7 +67,7 @@ public class ServiceReadinessCaseRepository {
                     pathway, case_payload_json, safety_disclaimer, referral_note, generated_at, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """)
-                .params(toStr(e.getId()), toStr(e.getSessionId()), e.getCaseReference(),
+                .params(toUuid(e.getId()), toUuid(e.getSessionId()), e.getCaseReference(),
                         e.getReadinessStatus(), e.getPathway(), e.getCasePayloadJson(),
                         e.getSafetyDisclaimer(), e.getReferralNote(),
                         toTimestamp(e.getGeneratedAt()), toTimestamp(e.getUpdatedAt()))
@@ -76,14 +76,14 @@ public class ServiceReadinessCaseRepository {
 
     public Optional<ServiceReadinessCaseEntity> findById(UUID id) {
         return jdbc.sql("SELECT * FROM service_readiness_cases WHERE id = ?")
-                .param(toStr(id))
+                .param(toUuid(id))
                 .query(MAPPER)
                 .optional();
     }
 
     public Optional<ServiceReadinessCaseEntity> findBySessionId(UUID sessionId) {
         return jdbc.sql("SELECT * FROM service_readiness_cases WHERE session_id = ?")
-                .param(toStr(sessionId))
+                .param(toUuid(sessionId))
                 .query(MAPPER)
                 .optional();
     }

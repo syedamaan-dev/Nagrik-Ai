@@ -52,9 +52,9 @@ public class SessionRepository {
                         status = ?, current_pathway = ?, citizen_display_name = ?, updated_at = ?
                     WHERE id = ?
                     """)
-                    .params(toStr(e.getServicePackId()), e.getServicePackVersion(), e.getJourneyKey(), e.getPreferredLanguage(),
+                    .params(toUuid(e.getServicePackId()), e.getServicePackVersion(), e.getJourneyKey(), e.getPreferredLanguage(),
                             e.getChannel(), e.getStatus(), e.getCurrentPathway(), e.getCitizenDisplayName(),
-                            toTimestamp(e.getUpdatedAt()), toStr(e.getId()))
+                            toTimestamp(e.getUpdatedAt()), toUuid(e.getId()))
                     .update();
         } else {
             if (e.getCreatedAt() == null) e.setCreatedAt(now);
@@ -70,7 +70,7 @@ public class SessionRepository {
                     channel, status, current_pathway, citizen_display_name, created_at, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """)
-                .params(toStr(e.getId()), e.getSessionToken(), toStr(e.getServicePackId()), e.getServicePackVersion(),
+                .params(toUuid(e.getId()), e.getSessionToken(), toUuid(e.getServicePackId()), e.getServicePackVersion(),
                         e.getJourneyKey(), e.getPreferredLanguage(), e.getChannel(), e.getStatus(),
                         e.getCurrentPathway(), e.getCitizenDisplayName(),
                         toTimestamp(e.getCreatedAt()), toTimestamp(e.getUpdatedAt()))
@@ -79,7 +79,7 @@ public class SessionRepository {
 
     public Optional<SessionEntity> findById(UUID id) {
         return jdbc.sql("SELECT * FROM sessions WHERE id = ?")
-                .param(toStr(id))
+                .param(toUuid(id))
                 .query(MAPPER)
                 .optional();
     }
@@ -98,6 +98,6 @@ public class SessionRepository {
     }
 
     public void deleteById(UUID id) {
-        jdbc.sql("DELETE FROM sessions WHERE id = ?").param(toStr(id)).update();
+        jdbc.sql("DELETE FROM sessions WHERE id = ?").param(toUuid(id)).update();
     }
 }

@@ -49,7 +49,7 @@ class CitizenControllerHttpTest {
                 .andExpect(jsonPath("$.integrations.sarvamStatus").isString())
                 .andExpect(jsonPath("$.integrations.geminiConfigured").isBoolean())
                 .andExpect(jsonPath("$.integrations.geminiStatus").isString())
-                .andExpect(jsonPath("$.integrations.mysqlConnected").value(true))
+                .andExpect(jsonPath("$.integrations.postgresqlConnected").value(true))
                 .andExpect(jsonPath("$.persistence").value("SPRING_JDBC_CLIENT"));
     }
 

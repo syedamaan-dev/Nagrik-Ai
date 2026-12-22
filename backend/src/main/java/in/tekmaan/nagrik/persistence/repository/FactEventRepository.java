@@ -52,7 +52,7 @@ public class FactEventRepository {
                     new_state, previous_value, new_value, actor, reason, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """)
-                .params(toStr(e.getId()), toStr(e.getSessionId()), e.getFactKey(), e.getEventType(),
+                .params(toUuid(e.getId()), toUuid(e.getSessionId()), e.getFactKey(), e.getEventType(),
                         e.getPreviousState(), e.getNewState(), e.getPreviousValue(), e.getNewValue(),
                         e.getActor(), e.getReason(), toTimestamp(e.getCreatedAt()))
                 .update();
@@ -61,7 +61,7 @@ public class FactEventRepository {
 
     public List<FactEventEntity> findBySessionIdOrderByCreatedAtAsc(UUID sessionId) {
         return jdbc.sql("SELECT * FROM fact_events WHERE session_id = ? ORDER BY created_at ASC")
-                .param(toStr(sessionId))
+                .param(toUuid(sessionId))
                 .query(MAPPER)
                 .list();
     }

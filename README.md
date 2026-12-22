@@ -17,15 +17,15 @@ Its core innovation is the deterministic **Journey-Impact Gate (JIG)** implement
 ```text
 NAGRIK/
 ├── frontend/     # Next.js App Router, React, TypeScript, Tailwind CSS
-├── backend/      # Java 25, Spring Boot 4, MySQL-backed REST API + deterministic JIG engine
+├── backend/      # Java 25, Spring Boot 4, PostgreSQL-backed REST API + deterministic JIG engine
 ├── docs/         # API contracts, architecture & safety notes
-└── start-nagrik.ps1 # Local launcher for MySQL, backend, and frontend
+└── start-nagrik.ps1 # Local launcher for backend and frontend
 ```
 
 ## Architecture
 
 - **Frontend:** Next.js 15 App Router, React, TypeScript, and Tailwind CSS.
-- **Backend:** Java 25 and Spring Boot 4 REST API using Spring `JdbcClient` with MySQL 8.
+- **Backend:** Java 25 and Spring Boot 4 REST API using Spring `JdbcClient` with PostgreSQL.
 - **Decision safety:** the deterministic Journey-Impact Gate (JIG) evaluates service outcomes without delegating its decisions to an LLM.
 - **AI integrations:** Gemini supports bounded candidate fact extraction; Sarvam provides speech-to-text and text-to-speech when configured.
 - **Service-pack data:** the versioned Telangana ePASS Post-Matric Fresh 2026-27 pack and its source manifest are under `backend/src/main/resources/datasets/telangana/epass/pms-fresh-2026-27/`.
@@ -36,20 +36,20 @@ NAGRIK/
 ```bash
 cp backend/.env.example backend/.env
 ```
-Set the local MySQL connection values and, when needed, `GEMINI_API_KEY`, `SARVAM_API_KEY`, and `NAGRIK_ADMIN_API_KEY` in `backend/.env`. Keep real credentials out of tracked files. H2 is used only for automated tests; the application runs against MySQL 8.
+Set the PostgreSQL connection values and, when needed, `GEMINI_API_KEY`, `SARVAM_API_KEY`, and `NAGRIK_ADMIN_API_KEY` in `backend/.env`. Keep real credentials out of tracked files. H2 is used only for supplementary automated tests; the application runs against PostgreSQL.
 
 ### 2. Start the Application
-On Windows, start the configured local MySQL instance, backend, and frontend with:
+On Windows, start the backend (using the PostgreSQL endpoint in `backend/.env`) and frontend with:
 ```powershell
 .\start-nagrik.ps1
 ```
-If MySQL is already running, the backend can be started separately with `.\backend\start-dev.ps1`. It listens on `http://localhost:8080`; health check: `GET /api/v1/health`.
+The backend can be started separately with `.\backend\start-dev.ps1`. It listens on `http://localhost:8080`; health check: `GET /api/v1/health`.
 
 ### 3. Frontend (Next.js App Router)
 See [frontend/README.md](frontend/README.md). The launcher starts it at `http://localhost:3000`.
 
-### 4. MySQL Database
-The backend uses MySQL 8. Development migrations are versioned under `backend/src/main/resources/db/migration/` and applied on startup. The production profile disables automatic migrations, so provision the schema before deploying.
+### 4. PostgreSQL Database
+The backend uses PostgreSQL with TLS and Spring `JdbcClient`. Versioned, checksummed migrations under `backend/src/main/resources/db/migration/` run transactionally and are serialized with a PostgreSQL advisory lock. Existing local MySQL data is not modified or automatically transferred.
 
 ## Build and Test
 
@@ -68,13 +68,13 @@ npm run build
 npx tsc --noEmit
 ```
 
-GitHub Actions runs the backend tests and frontend build/type-check without production credentials. Backend tests use the isolated H2 test profile; no MySQL or AI provider secrets are needed in CI.
+GitHub Actions runs the backend tests and frontend build/type-check without production credentials. H2 provides supplementary test coverage; PostgreSQL Testcontainers integration tests run when Docker is available.
 
-## Vercel Services
+## Production Deployment
 
-The root `vercel.json` defines separate frontend and backend container services. Requests under `/api/` are routed to Spring Boot; other paths are routed to Next.js. The production frontend uses the same-origin `/api/v1` path. Both containers use the Vercel `PORT` environment variable; configure `PORT=3000` for the Vercel project.
+The existing Vercel Hobby project serves the Next.js and Spring Boot Docker services from this repository via the root `vercel.json`; retain the existing `nagrik-brown.vercel.app` domain. Vercel routes `/api/*` to the backend service and other paths to Next.js. Vercel Container Runtime and Services are Beta and are available on Hobby. Hobby includes monthly usage allowances (including 4 Active CPU hours, 360 GB-hours of provisioned memory, and 1 million function invocations); usage limits can pause deployments. Container Registry storage is listed at $0.10/GB-month, so zero recurring cost is not guaranteed. Do not enable Static IPs, Secure Compute, paid networking, or a paid plan.
 
-Production requires a separately provisioned, TLS-enabled MySQL 8 database and backend-only environment variables in Vercel. Do not use local database credentials or expose backend secrets through `NEXT_PUBLIC_*` variables. The Vercel configuration does not provision a database or deploy the project.
+The backend connects to the existing Supabase Free project using its PostgreSQL Session Pooler on port 5432 with TLS. Set database password, Gemini/Sarvam keys, and the admin key only as protected Vercel project environment variables (never `NEXT_PUBLIC_*`). No secrets belong in `vercel.json`. Supabase sessions and service packs persist outside the ephemeral containers; production disables synthetic data.
 
 ### Safety Notice
 Service-pack source snapshots and manifests are stored under `backend/src/main/resources/datasets/`. The development demo dataset is explicitly synthetic. NAGRIK never makes official eligibility decisions, submits government applications, or invents undocumented requirements.

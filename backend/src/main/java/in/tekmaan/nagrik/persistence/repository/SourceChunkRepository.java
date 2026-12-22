@@ -44,7 +44,7 @@ public class SourceChunkRepository {
                     section_ref, content, keywords_csv, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """)
-                .params(toStr(e.getId()), toStr(e.getSourceDocumentId()), toStr(e.getServicePackId()),
+                .params(toUuid(e.getId()), toUuid(e.getSourceDocumentId()), toUuid(e.getServicePackId()),
                         e.getChunkIndex(), e.getSectionRef(), e.getContent(), e.getKeywordsCsv(),
                         toTimestamp(e.getCreatedAt()))
                 .update();
@@ -53,14 +53,14 @@ public class SourceChunkRepository {
 
     public Optional<SourceChunkEntity> findById(UUID id) {
         return jdbc.sql("SELECT * FROM source_chunks WHERE id = ?")
-                .param(toStr(id))
+                .param(toUuid(id))
                 .query(MAPPER)
                 .optional();
     }
 
     public List<SourceChunkEntity> findByServicePackId(UUID servicePackId) {
         return jdbc.sql("SELECT * FROM source_chunks WHERE service_pack_id = ? ORDER BY chunk_index ASC")
-                .param(toStr(servicePackId))
+                .param(toUuid(servicePackId))
                 .query(MAPPER)
                 .list();
     }
@@ -72,6 +72,6 @@ public class SourceChunkRepository {
     }
 
     public void deleteById(UUID id) {
-        jdbc.sql("DELETE FROM source_chunks WHERE id = ?").param(toStr(id)).update();
+        jdbc.sql("DELETE FROM source_chunks WHERE id = ?").param(toUuid(id)).update();
     }
 }

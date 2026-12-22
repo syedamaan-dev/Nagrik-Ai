@@ -82,9 +82,9 @@ public class ServicePackRepository {
                             entity.getJurisdiction(), entity.getDepartment(), entity.getAcademicYear(),
                             entity.getJourneyType(), entity.getPublicationStatus(),
                             toSqlDate(entity.getEffectiveFrom()), toSqlDate(entity.getEffectiveTo()),
-                            toSqlDate(entity.getLastVerifiedAt()), toStr(entity.getPreviousVersionId()),
+                            toSqlDate(entity.getLastVerifiedAt()), toUuid(entity.getPreviousVersionId()),
                             entity.getSpecJson(), entity.getChecksum(), toTimestamp(entity.getPublishedAt()),
-                            toTimestamp(entity.getUpdatedAt()), toStr(entity.getId()))
+                            toTimestamp(entity.getUpdatedAt()), toUuid(entity.getId()))
                     .update();
         } else {
             if (entity.getCreatedAt() == null) entity.setCreatedAt(now);
@@ -103,13 +103,13 @@ public class ServicePackRepository {
                     created_at, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """)
-                .params(toStr(e.getId()), e.getPackKey(), e.getVersion(), e.getName(),
+                .params(toUuid(e.getId()), e.getPackKey(), e.getVersion(), e.getName(),
                         e.getDescription(), e.getServiceCategory(), e.isSynthetic(),
                         e.getApprovalStatus(), e.getSourceAuthority(),
                         e.getJurisdiction(), e.getDepartment(), e.getAcademicYear(),
                         e.getJourneyType(), e.getPublicationStatus(),
                         toSqlDate(e.getEffectiveFrom()), toSqlDate(e.getEffectiveTo()),
-                        toSqlDate(e.getLastVerifiedAt()), toStr(e.getPreviousVersionId()),
+                        toSqlDate(e.getLastVerifiedAt()), toUuid(e.getPreviousVersionId()),
                         e.getSpecJson(), e.getChecksum(), toTimestamp(e.getPublishedAt()),
                         toTimestamp(e.getCreatedAt()), toTimestamp(e.getUpdatedAt()))
                 .update();
@@ -117,7 +117,7 @@ public class ServicePackRepository {
 
     public Optional<ServicePackEntity> findById(UUID id) {
         return jdbc.sql("SELECT * FROM service_packs WHERE id = ?")
-                .param(toStr(id))
+                .param(toUuid(id))
                 .query(MAPPER)
                 .optional();
     }
@@ -172,6 +172,6 @@ public class ServicePackRepository {
     }
 
     public void deleteById(UUID id) {
-        jdbc.sql("DELETE FROM service_packs WHERE id = ?").param(toStr(id)).update();
+        jdbc.sql("DELETE FROM service_packs WHERE id = ?").param(toUuid(id)).update();
     }
 }

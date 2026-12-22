@@ -57,7 +57,7 @@ public class CitizenFactRepository {
                     .params(e.getLabel(), e.getValueType().name(), e.getFactValue(),
                             e.getCandidateValuesJson(), e.getState().name(), e.isCritical(),
                             e.getSourceReference(), e.getNotes(), e.getUpdatedBy(),
-                            toTimestamp(e.getUpdatedAt()), toStr(e.getId()))
+                            toTimestamp(e.getUpdatedAt()), toUuid(e.getId()))
                     .update();
         } else {
             e.setUpdatedAt(now);
@@ -72,7 +72,7 @@ public class CitizenFactRepository {
                     candidate_values_json, state, is_critical, source_reference, notes, updated_by, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """)
-                .params(toStr(e.getId()), toStr(e.getSessionId()), e.getFactKey(), e.getLabel(),
+                .params(toUuid(e.getId()), toUuid(e.getSessionId()), e.getFactKey(), e.getLabel(),
                         e.getValueType().name(), e.getFactValue(), e.getCandidateValuesJson(),
                         e.getState().name(), e.isCritical(), e.getSourceReference(), e.getNotes(),
                         e.getUpdatedBy(), toTimestamp(e.getUpdatedAt()))
@@ -81,21 +81,21 @@ public class CitizenFactRepository {
 
     public Optional<CitizenFactEntity> findById(UUID id) {
         return jdbc.sql("SELECT * FROM citizen_facts WHERE id = ?")
-                .param(toStr(id))
+                .param(toUuid(id))
                 .query(MAPPER)
                 .optional();
     }
 
     public List<CitizenFactEntity> findBySessionIdOrderByFactKeyAsc(UUID sessionId) {
         return jdbc.sql("SELECT * FROM citizen_facts WHERE session_id = ? ORDER BY fact_key ASC")
-                .param(toStr(sessionId))
+                .param(toUuid(sessionId))
                 .query(MAPPER)
                 .list();
     }
 
     public Optional<CitizenFactEntity> findBySessionIdAndFactKey(UUID sessionId, String factKey) {
         return jdbc.sql("SELECT * FROM citizen_facts WHERE session_id = ? AND fact_key = ?")
-                .params(toStr(sessionId), factKey)
+                .params(toUuid(sessionId), factKey)
                 .query(MAPPER)
                 .optional();
     }

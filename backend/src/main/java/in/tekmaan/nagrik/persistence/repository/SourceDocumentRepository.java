@@ -45,7 +45,7 @@ public class SourceDocumentRepository {
                     mime_type, extraction_status, raw_text, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """)
-                .params(toStr(e.getId()), toStr(e.getServicePackId()), e.getTitle(), e.getDocumentCode(),
+                .params(toUuid(e.getId()), toUuid(e.getServicePackId()), e.getTitle(), e.getDocumentCode(),
                         e.getStoragePath(), e.getMimeType(), e.getExtractionStatus(), e.getRawText(),
                         toTimestamp(e.getCreatedAt()))
                 .update();
@@ -54,14 +54,14 @@ public class SourceDocumentRepository {
 
     public Optional<SourceDocumentEntity> findById(UUID id) {
         return jdbc.sql("SELECT * FROM source_documents WHERE id = ?")
-                .param(toStr(id))
+                .param(toUuid(id))
                 .query(MAPPER)
                 .optional();
     }
 
     public List<SourceDocumentEntity> findByServicePackId(UUID servicePackId) {
         return jdbc.sql("SELECT * FROM source_documents WHERE service_pack_id = ? ORDER BY created_at ASC")
-                .param(toStr(servicePackId))
+                .param(toUuid(servicePackId))
                 .query(MAPPER)
                 .list();
     }
@@ -73,6 +73,6 @@ public class SourceDocumentRepository {
     }
 
     public void deleteById(UUID id) {
-        jdbc.sql("DELETE FROM source_documents WHERE id = ?").param(toStr(id)).update();
+        jdbc.sql("DELETE FROM source_documents WHERE id = ?").param(toUuid(id)).update();
     }
 }

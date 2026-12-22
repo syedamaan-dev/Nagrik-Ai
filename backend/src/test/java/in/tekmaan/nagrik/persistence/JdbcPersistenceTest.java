@@ -1,5 +1,6 @@
 package in.tekmaan.nagrik.persistence;
 
+import in.tekmaan.nagrik.config.DatabaseMigrationRunner;
 import in.tekmaan.nagrik.persistence.entity.AuditEventEntity;
 import in.tekmaan.nagrik.persistence.entity.FactEventEntity;
 import in.tekmaan.nagrik.persistence.entity.ServicePackEntity;
@@ -11,6 +12,7 @@ import in.tekmaan.nagrik.persistence.repository.SessionRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -41,6 +43,32 @@ class JdbcPersistenceTest {
 
     @Autowired
     private PlatformTransactionManager txManager;
+
+    @Autowired
+    private DatabaseMigrationRunner migrationRunner;
+
+    @Autowired
+    private JdbcClient jdbc;
+
+    @Test
+    void migrationsAreRepeatSafeAndRejectChecksumDrift() {
+        Long initialCount = jdbc.sql("SELECT COUNT(*) FROM schema_migrations")
+                .query(Long.class).single();
+        migrationRunner.runMigrations();
+        assertEquals(initialCount, jdbc.sql("SELECT COUNT(*) FROM schema_migrations")
+                .query(Long.class).single());
+
+        String originalChecksum = jdbc.sql("SELECT checksum FROM schema_migrations WHERE version = 'V1'")
+                .query(String.class).single();
+        jdbc.sql("UPDATE schema_migrations SET checksum = 'invalid' WHERE version = 'V1'").update();
+        try {
+            assertThrows(IllegalStateException.class, migrationRunner::runMigrations);
+        } finally {
+            jdbc.sql("UPDATE schema_migrations SET checksum = ? WHERE version = 'V1'")
+                    .param(originalChecksum)
+                    .update();
+        }
+    }
 
     @Test
     void auditAndFactEventsRejectModification() {
@@ -102,6 +130,7 @@ class JdbcPersistenceTest {
         pack.setPackKey("crud-test-" + UUID.randomUUID());
         pack.setVersion(1);
         pack.setName("Initial Name");
+        pack.setSpecJson("{\"journeyKey\":\"crud-test\"}");
         pack.setSynthetic(true);
         pack.setApprovalStatus("DRAFT");
         pack = packRepo.save(pack);
@@ -109,6 +138,7 @@ class JdbcPersistenceTest {
         UUID id = pack.getId();
         assertNotNull(id);
         assertEquals("Initial Name", packRepo.findById(id).orElseThrow().getName());
+        assertEquals("{\"journeyKey\":\"crud-test\"}", packRepo.findById(id).orElseThrow().getSpecJson());
 
         pack.setName("Updated Name");
         pack.setApprovalStatus("SYNTHETIC_DEMO");

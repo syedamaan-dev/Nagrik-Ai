@@ -48,7 +48,7 @@ public class ImpactEvaluationRepository {
                     scenarios_json, explanation, evaluated_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """)
-                .params(toStr(e.getId()), toStr(e.getSessionId()), e.getTriggerReason(), e.getDecisionStatus(),
+                .params(toUuid(e.getId()), toUuid(e.getSessionId()), e.getTriggerReason(), e.getDecisionStatus(),
                         e.isMaterialDivergenceDetected(), e.getAffectedFactsCsv(), e.getHeldNodesCsv(),
                         e.getRunnableNodesCsv(), e.getScenariosJson(), e.getExplanation(),
                         toTimestamp(e.getEvaluatedAt()))
@@ -58,14 +58,14 @@ public class ImpactEvaluationRepository {
 
     public List<ImpactEvaluationEntity> findBySessionIdOrderByEvaluatedAtDesc(UUID sessionId) {
         return jdbc.sql("SELECT * FROM impact_evaluations WHERE session_id = ? ORDER BY evaluated_at DESC")
-                .param(toStr(sessionId))
+                .param(toUuid(sessionId))
                 .query(MAPPER)
                 .list();
     }
 
     public Optional<ImpactEvaluationEntity> findTopBySessionIdOrderByEvaluatedAtDesc(UUID sessionId) {
         return jdbc.sql("SELECT * FROM impact_evaluations WHERE session_id = ? ORDER BY evaluated_at DESC LIMIT 1")
-                .param(toStr(sessionId))
+                .param(toUuid(sessionId))
                 .query(MAPPER)
                 .optional();
     }

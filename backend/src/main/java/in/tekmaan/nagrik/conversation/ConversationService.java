@@ -91,7 +91,7 @@ public class ConversationService {
         String effectivePackKey = (packKey != null && !packKey.isBlank())
                 ? packKey
                 : (properties != null && properties.packs() != null ? properties.packs().defaultPackKey() : null);
-        // Resolve strictly from MySQL via ServicePackLoaderService (never silently falls back to SyntheticJourneyCatalog)
+        // Resolve strictly from PostgreSQL via ServicePackLoaderService (never silently falls back to SyntheticJourneyCatalog)
         ServicePackLoaderService.LoadedServicePack loaded = packLoader.resolveActivePack(effectivePackKey, packVersion, java.time.LocalDate.now());
         ServicePackEntity boundPack = loaded.entity();
         JourneySpecDefinition spec = loaded.spec();
