@@ -14,6 +14,7 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.ObjectMapper;
 
+import java.net.http.HttpTimeoutException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -353,6 +354,28 @@ class GeminiSemanticServiceTest {
         assertEquals("GEMINI_FALLBACK_AFTER_ERROR", res.provider());
         assertTrue(res.notice().contains("invalid or unreadable"));
         assertTrue(res.facts().stream().anyMatch(f -> "application_mode".equals(f.factKey())));
+    }
+
+    @Test
+    void retriesResponseTimeoutOnceAndReportsAccurateStatus() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://generativelanguage.googleapis.com");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        GeminiSemanticService service = new GeminiSemanticService(
+                propertiesWithKey(FAKE_KEY, "gemini-3.8-flash"), objectMapper, builder.build());
+
+        HttpTimeoutException timeout = new HttpTimeoutException("response timeout");
+        server.expect(requestTo("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"))
+                .andRespond(withException(timeout));
+        server.expect(requestTo("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"))
+                .andRespond(withException(timeout));
+
+        var res = service.extractCandidateFacts("I need a rural income certificate", demoSpec);
+
+        server.verify();
+        assertFalse(res.liveModelUsed());
+        assertEquals("GEMINI_FALLBACK_AFTER_ERROR", res.provider());
+        assertEquals("RESPONSE_TIMEOUT", service.getLastStatus());
+        assertTrue(res.notice().contains("response timed out"));
     }
 
     @Test

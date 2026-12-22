@@ -16,6 +16,10 @@ import org.springframework.web.client.RestClientResponseException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import java.net.ConnectException;
+import java.net.SocketTimeoutException;
+import java.net.http.HttpConnectTimeoutException;
+import java.net.http.HttpTimeoutException;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.time.Instant;
@@ -41,8 +45,9 @@ public class GeminiSemanticService {
 
     public static final String DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com";
     public static final String DEFAULT_MODEL = "gemini-3.8-flash";
-    private static final Duration CONNECT_TIMEOUT = Duration.ofMillis(700);
-    private static final Duration READ_TIMEOUT = Duration.ofMillis(1500);
+    private static final Duration CONNECT_TIMEOUT = Duration.ofMillis(1000);
+    private static final Duration READ_TIMEOUT = Duration.ofMillis(3000);
+    private static final int MAX_ATTEMPTS = 2;
 
     private static final Set<String> DEFAULT_FACT_KEYS = Set.of(
             "service_type", "application_mode", "income_source", "locality_type", "applicant_full_name"
@@ -161,13 +166,7 @@ public class GeminiSemanticService {
         try {
             Map<String, Object> body = buildStructuredRequestBody(utterance, activeSpec);
 
-            String raw = restClient.post()
-                    .uri("/v1beta/models/{model}:generateContent", model)
-                    .header("x-goog-api-key", cfg.apiKey())
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(body)
-                    .retrieve()
-                    .body(String.class);
+            String raw = requestGemini(model, cfg.apiKey(), body);
 
             List<ExtractedFact> extracted = parseAndSanitizeResponse(raw, activeSpec);
             recordOutcome("AVAILABLE", null);
@@ -213,13 +212,19 @@ public class GeminiSemanticService {
                     "Gemini API call failed: " + category + "; fell back to deterministic extraction."
             );
         } catch (ResourceAccessException ex) {
-            recordOutcome("NETWORK_TIMEOUT", "Request timed out or Google API could not be reached.");
-            log.warn("Gemini API request timed out or unreachable for model={}", model);
+            String status = classifyResourceAccess(ex);
+            String category = switch (status) {
+                case "CONNECT_TIMEOUT" -> "Google API connection timed out.";
+                case "RESPONSE_TIMEOUT" -> "Google API response timed out.";
+                default -> "Google API could not be reached.";
+            };
+            recordOutcome(status, category);
+            log.warn("Gemini API request failed with status={} model={}", status, model);
             return new ExtractionResponse(
                     false,
                     "GEMINI_FALLBACK_AFTER_ERROR",
                     heuristicExtract(utterance, activeSpec),
-                    "Gemini API request timed out or could not be reached; fell back to deterministic extraction."
+                    "Gemini API request failed (" + category + "); fell back to deterministic extraction."
             );
         } catch (Exception ex) {
             recordOutcome("UNAVAILABLE", "Gemini API returned an invalid or unreadable response.");
@@ -231,6 +236,51 @@ public class GeminiSemanticService {
                     "Gemini API returned an invalid or unreadable response; fell back to deterministic extraction."
             );
         }
+    }
+
+    private String requestGemini(String model, String apiKey, Map<String, Object> body) {
+        ResourceAccessException lastException = null;
+        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+            try {
+                return restClient.post()
+                        .uri("/v1beta/models/{model}:generateContent", model)
+                        .header("x-goog-api-key", apiKey)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(body)
+                        .retrieve()
+                        .body(String.class);
+            } catch (ResourceAccessException ex) {
+                lastException = ex;
+                if (attempt < MAX_ATTEMPTS) {
+                    log.warn("Gemini API request attempt {} failed; retrying once for model={}",
+                            attempt, model);
+                }
+            }
+        }
+        throw Objects.requireNonNull(lastException);
+    }
+
+    private String classifyResourceAccess(ResourceAccessException ex) {
+        Throwable cause = ex;
+        while (cause != null) {
+            if (cause instanceof HttpConnectTimeoutException
+                    || cause instanceof ConnectException) {
+                return "CONNECT_TIMEOUT";
+            }
+            if (cause instanceof HttpTimeoutException
+                    || cause instanceof SocketTimeoutException) {
+                return "RESPONSE_TIMEOUT";
+            }
+            cause = cause.getCause();
+        }
+        String message = ex.getMessage() != null ? ex.getMessage().toLowerCase(Locale.ROOT) : "";
+        if (message.contains("connect")) {
+            return "CONNECT_TIMEOUT";
+        }
+        if (message.contains("timed out") || message.contains("timeout")) {
+            return "RESPONSE_TIMEOUT";
+        }
+        return "NETWORK_ERROR";
     }
 
     public ExtractionResponse extractDeterministicCandidateFacts(
