@@ -24,6 +24,7 @@ export default function AdminConsolePage() {
   const [cases, setCases] = useState<ServiceReadinessCase[]>([]);
   const [audits, setAudits] = useState<AuditEvent[]>([]);
   const [loading, setLoading] = useState(false);
+  const [hasLoadedData, setHasLoadedData] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<"packs" | "sessions" | "cases" | "audit">(
     "packs"
@@ -47,6 +48,7 @@ export default function AdminConsolePage() {
       setSessions(s);
       setCases(c);
       setAudits(a);
+      setHasLoadedData(true);
     } catch (e) {
       setError(
         `Admin access failed (${(e as Error).message}). Ensure the backend is running and NAGRIK_ADMIN_API_KEY / dev-admin access is configured.`
@@ -147,7 +149,7 @@ export default function AdminConsolePage() {
               <card.icon className="h-4 w-4 text-nagrik-blue" />
             </div>
             <div className="mt-1 text-2xl font-bold text-nagrik-navy">
-              {card.value}
+              {hasLoadedData ? card.value : loading ? "…" : "—"}
             </div>
           </div>
         ))}

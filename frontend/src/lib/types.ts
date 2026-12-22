@@ -191,6 +191,7 @@ export interface SessionSnapshot {
     scenariosJson?: string;
     explanation?: string;
   } | null;
+  latestImpactEvaluation?: ImpactEvaluationResult | null;
   openClarifications: ClarificationEvent[];
   caseFile?: ServiceReadinessCase | null;
 }

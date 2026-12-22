@@ -8,6 +8,7 @@ import in.tekmaan.nagrik.exception.ApiException;
 import in.tekmaan.nagrik.exception.ResourceNotFoundException;
 import org.springframework.http.HttpStatus;
 import in.tekmaan.nagrik.facts.FactState;
+import in.tekmaan.nagrik.facts.ConversationFactCatalog;
 import in.tekmaan.nagrik.gemini.GeminiSemanticService;
 import in.tekmaan.nagrik.journey.*;
 import in.tekmaan.nagrik.knowledge.KnowledgeService;
@@ -121,6 +122,19 @@ public class ConversationService {
             fact.setUpdatedBy("SYSTEM");
             factRepo.save(fact);
         }
+        for (JourneySpecDefinition.FactDefinition def : ConversationFactCatalog.forSpec(spec)) {
+            CitizenFactEntity fact = new CitizenFactEntity();
+            fact.setSessionId(session.getId());
+            fact.setFactKey(def.factKey());
+            fact.setLabel(def.label());
+            fact.setValueType(def.valueType());
+            fact.setState(FactState.UNOBSERVED);
+            fact.setCritical(false);
+            fact.setSourceReference(def.sourceReference());
+            fact.setCandidateValuesJson(toJson(def.allowedValues()));
+            fact.setUpdatedBy("SYSTEM");
+            factRepo.save(fact);
+        }
 
         // Initialize workflow nodes
         for (JourneySpecDefinition.WorkflowNodeDefinition nd : spec.workflowNodes()) {
@@ -185,10 +199,14 @@ public class ConversationService {
 
         // Bounded, service-pack-aware semantic extraction (NEVER marks CONFIRMED)
         JourneySpecDefinition activeSpec = loadSessionSpec(session);
-        GeminiSemanticService.ExtractionResponse extraction = geminiService.extractCandidateFacts(text, activeSpec);
+        GeminiSemanticService.ExtractionResponse extraction = geminiService.extractCandidateFacts(
+                text,
+                ConversationFactCatalog.withSupplementalFacts(activeSpec)
+        );
         for (GeminiSemanticService.ExtractedFact ef : extraction.facts()) {
             applyExtractedFact(sessionId, ef);
         }
+        ClarificationEventEntity incomeClarification = ensureReportedIncomeClarification(session, activeSpec);
 
         // Grounded RAG citations
         List<SourceChunkEntity> chunks = knowledgeService.retrieveRelevantChunks(session.getServicePackId(), text);
@@ -204,13 +222,27 @@ public class ConversationService {
         if (!extraction.facts().isEmpty()) {
             reply.append("I noted candidate detail(s) from your message. Please confirm them in the Facts panel — I will never silently assume unconfirmed critical facts.\n\n");
         }
+        if (incomeClarification != null) {
+            reply.append(incomeClarification.getQuestionText());
+            if (incomeClarification.getImpactSummary() != null
+                    && !incomeClarification.getImpactSummary().isBlank()) {
+                reply.append("\n").append(incomeClarification.getImpactSummary());
+            }
+            reply.append("\n\n");
+        }
         if (eval.minimumClarification() != null) {
             reply.append(eval.minimumClarification().questionText())
                     .append("\nWhy this matters: ").append(eval.minimumClarification().impactSummary());
-        } else if (eval.decisionStatus() == ImpactEvaluationResult.DecisionStatus.STOPPED_AND_REFERRED) {
-            reply.append(eval.explanation());
         } else {
-            reply.append("All critical facts are confirmed with no outcome divergence. Your service-readiness checklist and mock summary are ready for review.");
+            reply.append(switch (eval.decisionStatus()) {
+                case SAFE_TO_PROCEED ->
+                        "All critical facts are confirmed with no material outcome divergence. Your service-readiness checklist and mock summary are ready for review.";
+                case STOPPED_AND_REFERRED -> eval.explanation();
+                case CONTAINED_WITH_PARTIAL_PROGRESS ->
+                        "Some preparation steps can continue, but dependent steps remain on hold until the unresolved information is reviewed.";
+                case CLARIFICATION_REQUIRED ->
+                        "I need one more detail before I can safely continue. Please review the open clarification.";
+            });
         }
 
         ConversationMessageEntity assistantMsg = saveAssistantMessage(sessionId, reply.toString(), session.getPreferredLanguage(), citations);
@@ -253,6 +285,22 @@ public class ConversationService {
     @Transactional
     public CitizenFactEntity updateFact(UUID sessionId, String factKey, String value, FactState newState, String actor, String reason) {
         SessionEntity session = getSession(sessionId);
+        CitizenFactEntity updated = updateFactWithoutEvaluation(
+                session, factKey, value, newState, actor, reason
+        );
+        evaluateAndPersistImpact(session, "FACT_UPDATED:" + factKey);
+        return updated;
+    }
+
+    private CitizenFactEntity updateFactWithoutEvaluation(
+            SessionEntity session,
+            String factKey,
+            String value,
+            FactState newState,
+            String actor,
+            String reason
+    ) {
+        UUID sessionId = session.getId();
         CitizenFactEntity fact = factRepo.findBySessionIdAndFactKey(sessionId, factKey)
                 .orElseThrow(() -> new ResourceNotFoundException("Fact not found: " + factKey));
 
@@ -264,12 +312,19 @@ public class ConversationService {
 
         // Validate value against active session-bound service pack when confirming
         JourneySpecDefinition spec = loadSessionSpec(session);
+        String normalizedValue = value;
         if (targetState == FactState.CONFIRMED) {
-            JourneySpecDefinition.FactDefinition def = criticalFactMapper.findFactDefinition(spec, factKey).orElse(null);
-            if (def != null) {
-                CriticalFactMapper.ValidationResult vr = criticalFactMapper.validateFactValue(def, value);
-                if (!vr.valid()) {
-                    throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_FACT_VALUE", vr.reason());
+            if (ConversationFactCatalog.REPORTED_INCOME_AMOUNT.equals(factKey)) {
+                normalizedValue = normalizeReportedIncomeAmount(value);
+            } else if (ConversationFactCatalog.REPORTED_INCOME_PERIOD.equals(factKey)) {
+                normalizedValue = normalizeReportedIncomePeriod(value);
+            } else {
+                JourneySpecDefinition.FactDefinition def = criticalFactMapper.findFactDefinition(spec, factKey).orElse(null);
+                if (def != null) {
+                    CriticalFactMapper.ValidationResult vr = criticalFactMapper.validateFactValue(def, value);
+                    if (!vr.valid()) {
+                        throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_FACT_VALUE", vr.reason());
+                    }
                 }
             }
         }
@@ -277,7 +332,7 @@ public class ConversationService {
         String prevState = fact.getState().name();
         String prevVal = fact.getFactValue();
 
-        fact.setFactValue(value);
+        fact.setFactValue(normalizedValue);
         fact.setState(targetState);
         fact.setUpdatedBy(actor != null ? actor : "CITIZEN");
         fact.setNotes(reason);
@@ -288,11 +343,11 @@ public class ConversationService {
         FactEventEntity evt = new FactEventEntity();
         evt.setSessionId(sessionId);
         evt.setFactKey(factKey);
-        evt.setEventType(resolveEventType(fact.getState(), prevVal, value));
+        evt.setEventType(resolveEventType(fact.getState(), prevVal, normalizedValue));
         evt.setPreviousState(prevState);
         evt.setNewState(fact.getState().name());
         evt.setPreviousValue(prevVal);
-        evt.setNewValue(value);
+        evt.setNewValue(normalizedValue);
         evt.setActor(fact.getUpdatedBy());
         evt.setReason(reason != null ? reason : "Manual citizen update");
         factEventRepo.save(evt);
@@ -302,7 +357,7 @@ public class ConversationService {
             for (ClarificationEventEntity ce : clarificationRepo.findBySessionIdAndStatus(sessionId, "OPEN")) {
                 if (ce.getFactKey().equals(factKey)) {
                     ce.setStatus("ANSWERED");
-                    ce.setCitizenResponse(value);
+                    ce.setCitizenResponse(normalizedValue);
                     ce.setAnsweredAt(Instant.now());
                     clarificationRepo.save(ce);
                 }
@@ -310,9 +365,7 @@ public class ConversationService {
         }
 
         auditService.record(sessionId, fact.getUpdatedBy(), "CITIZEN", "FACT", "FACT_" + fact.getState().name(),
-                "CITIZEN_FACT", factKey, Map.of("previousValue", prevVal != null ? prevVal : "", "newValue", value != null ? value : ""));
-
-        evaluateAndPersistImpact(session, "FACT_UPDATED:" + factKey);
+                "CITIZEN_FACT", factKey, Map.of("previousValue", prevVal != null ? prevVal : "", "newValue", normalizedValue != null ? normalizedValue : ""));
         return fact;
     }
 
@@ -346,23 +399,66 @@ public class ConversationService {
     }
 
     @Transactional
+    public Map<String, Object> answerClarification(
+            UUID sessionId,
+            String factKey,
+            String answerValue,
+            String reason
+    ) {
+        SessionEntity session = getSession(sessionId);
+        boolean hasOpenClarification = clarificationRepo.findBySessionIdAndStatus(sessionId, "OPEN")
+                .stream().anyMatch(event -> event.getFactKey().equals(factKey));
+        CitizenFactEntity updated = confirmClarificationFact(
+                session,
+                factKey,
+                answerValue,
+                reason != null ? reason : "Answered clarification prompt",
+                hasOpenClarification
+        );
+        saveCitizenClarificationMessage(session, updated);
+        ImpactEvaluationResult evaluation = evaluateAndPersistImpact(session, "CLARIFICATION_ANSWERED:" + factKey);
+        ConversationMessageEntity assistantMessage = saveAssistantMessage(
+                sessionId,
+                "Thank you. I recorded your confirmation. " + evaluation.explanation(),
+                session.getPreferredLanguage(),
+                List.of()
+        );
+        return Map.of(
+                "updatedFact", updated,
+                "impactEvaluation", evaluation,
+                "assistantMessage", assistantMessage
+        );
+    }
+
+    @Transactional
     public Map<String, Object> answerClarificationById(UUID clarificationId, String answerValue, String reason) {
         ClarificationEventEntity ce = clarificationRepo.findById(clarificationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Clarification not found: " + clarificationId));
-        CitizenFactEntity updated = updateFact(
-                ce.getSessionId(),
+        if (!"OPEN".equals(ce.getStatus())) {
+            throw new ApiException(HttpStatus.CONFLICT, "CLARIFICATION_NOT_OPEN",
+                    "Clarification has already been answered or closed.");
+        }
+        SessionEntity session = getSession(ce.getSessionId());
+        CitizenFactEntity updated = confirmClarificationFact(
+                session,
                 ce.getFactKey(),
                 answerValue,
-                FactState.CONFIRMED,
-                "CITIZEN",
-                reason != null ? reason : "Answered clarification " + clarificationId
+                reason != null ? reason : "Answered clarification " + clarificationId,
+                true
         );
-        SessionEntity session = getSession(ce.getSessionId());
-        ImpactEvaluationResult eval = runEvaluationResponse(session, "CLARIFICATION_ANSWERED:" + clarificationId);
+        saveCitizenClarificationMessage(session, updated);
+        ImpactEvaluationResult eval = evaluateAndPersistImpact(session, "CLARIFICATION_ANSWERED:" + clarificationId);
+        ConversationMessageEntity assistantMessage = saveAssistantMessage(
+                session.getId(),
+                "Thank you. I recorded your confirmation. " + eval.explanation(),
+                session.getPreferredLanguage(),
+                List.of()
+        );
         return Map.of(
                 "clarificationId", clarificationId,
                 "updatedFact", updated,
-                "impactEvaluation", eval
+                "impactEvaluation", eval,
+                "assistantMessage", assistantMessage
         );
     }
 
@@ -409,21 +505,7 @@ public class ConversationService {
     @Transactional
     public ImpactEvaluationResult evaluateAndPersistImpact(SessionEntity session, String triggerReason) {
         JourneySpecDefinition spec = loadSessionSpec(session);
-        List<CitizenFactEntity> facts = factRepo.findBySessionIdOrderByFactKeyAsc(session.getId());
-        Map<String, JourneyImpactGateEngine.FactSnapshot> snapshots = new LinkedHashMap<>();
-
-        for (CitizenFactEntity f : facts) {
-            snapshots.put(f.getFactKey(), new JourneyImpactGateEngine.FactSnapshot(
-                    f.getFactKey(),
-                    f.getLabel(),
-                    f.getState(),
-                    f.getFactValue(),
-                    fromJsonList(f.getCandidateValuesJson()),
-                    f.isCritical()
-            ));
-        }
-
-        ImpactEvaluationResult eval = jigEngine.evaluate(spec, snapshots);
+        ImpactEvaluationResult eval = jigEngine.evaluate(spec, loadFactSnapshots(session.getId()));
 
         ImpactEvaluationEntity record = new ImpactEvaluationEntity();
         record.setSessionId(session.getId());
@@ -488,8 +570,151 @@ public class ConversationService {
         return eval;
     }
 
+    public ImpactEvaluationResult evaluateCurrentImpact(SessionEntity session) {
+        return jigEngine.evaluate(loadSessionSpec(session), loadFactSnapshots(session.getId()));
+    }
+
+    private Map<String, JourneyImpactGateEngine.FactSnapshot> loadFactSnapshots(UUID sessionId) {
+        Map<String, JourneyImpactGateEngine.FactSnapshot> snapshots = new LinkedHashMap<>();
+        for (CitizenFactEntity fact : factRepo.findBySessionIdOrderByFactKeyAsc(sessionId)) {
+            snapshots.put(fact.getFactKey(), new JourneyImpactGateEngine.FactSnapshot(
+                    fact.getFactKey(),
+                    fact.getLabel(),
+                    fact.getState(),
+                    fact.getFactValue(),
+                    fromJsonList(fact.getCandidateValuesJson()),
+                    fact.isCritical()
+            ));
+        }
+        return snapshots;
+    }
+
     public ImpactEvaluationResult runEvaluationResponse(SessionEntity session, String reason) {
         return evaluateAndPersistImpact(session, reason);
+    }
+
+    private ClarificationEventEntity ensureReportedIncomeClarification(
+            SessionEntity session,
+            JourneySpecDefinition spec
+    ) {
+        if (!ConversationFactCatalog.appliesTo(spec)) {
+            return null;
+        }
+        CitizenFactEntity amount = factRepo.findBySessionIdAndFactKey(
+                session.getId(), ConversationFactCatalog.REPORTED_INCOME_AMOUNT
+        ).orElse(null);
+        CitizenFactEntity period = factRepo.findBySessionIdAndFactKey(
+                session.getId(), ConversationFactCatalog.REPORTED_INCOME_PERIOD
+        ).orElse(null);
+        if (amount == null || period == null || amount.getFactValue() == null
+                || amount.getFactValue().isBlank()
+                || amount.getState() == FactState.CONFLICTING
+                || amount.getState() == FactState.UNSUPPORTED
+                || period.getState() == FactState.CONFIRMED) {
+            return null;
+        }
+
+        String question = "You said " + amount.getFactValue()
+                + ". Is that amount per month or per year?";
+        String impactSummary = "This is citizen-reported context only, not an official eligibility rule. "
+                + "The ePASS income limits remain unverified; this answer will not change the JIG decision.";
+        ClarificationEventEntity existing = clarificationRepo
+                .findBySessionIdAndStatus(session.getId(), "OPEN")
+                .stream()
+                .filter(event -> ConversationFactCatalog.REPORTED_INCOME_PERIOD.equals(event.getFactKey()))
+                .findFirst()
+                .orElse(null);
+        if (existing != null) {
+            existing.setQuestionText(question);
+            existing.setOptionsJson(toJson(List.of("MONTHLY", "ANNUAL")));
+            existing.setImpactSummary(impactSummary);
+            existing.setAskedAt(Instant.now());
+            return clarificationRepo.save(existing);
+        }
+
+        ClarificationEventEntity clarification = new ClarificationEventEntity();
+        clarification.setSessionId(session.getId());
+        clarification.setFactKey(ConversationFactCatalog.REPORTED_INCOME_PERIOD);
+        clarification.setQuestionText(question);
+        clarification.setOptionsJson(toJson(List.of("MONTHLY", "ANNUAL")));
+        clarification.setImpactSummary(impactSummary);
+        clarification.setStatus("OPEN");
+        return clarificationRepo.save(clarification);
+    }
+
+    private CitizenFactEntity confirmClarificationFact(
+            SessionEntity session,
+            String factKey,
+            String answerValue,
+            String reason,
+            boolean hasOpenClarification
+    ) {
+        if (hasOpenClarification
+                && ConversationFactCatalog.REPORTED_INCOME_PERIOD.equals(factKey)) {
+            CitizenFactEntity amount = factRepo.findBySessionIdAndFactKey(
+                    session.getId(), ConversationFactCatalog.REPORTED_INCOME_AMOUNT
+            ).orElse(null);
+            if (amount != null
+                    && amount.getState() == FactState.CANDIDATE
+                    && amount.getFactValue() != null
+                    && !amount.getFactValue().isBlank()) {
+                updateFactWithoutEvaluation(
+                        session,
+                        ConversationFactCatalog.REPORTED_INCOME_AMOUNT,
+                        amount.getFactValue(),
+                        FactState.CONFIRMED,
+                        "CITIZEN",
+                        "Citizen confirmed the stated amount while answering its period clarification"
+                );
+            }
+        }
+        return updateFactWithoutEvaluation(
+                session, factKey, answerValue, FactState.CONFIRMED, "CITIZEN", reason
+        );
+    }
+
+    private String normalizeReportedIncomeAmount(String value) {
+        if (value == null || value.isBlank() || value.length() > 32) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_FACT_VALUE",
+                    "Reported income must be a non-negative number.");
+        }
+        try {
+            java.math.BigDecimal amount = new java.math.BigDecimal(value.trim().replace(",", ""));
+            if (amount.signum() < 0) {
+                throw new NumberFormatException("Negative amount");
+            }
+            return amount.stripTrailingZeros().toPlainString();
+        } catch (NumberFormatException ex) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_FACT_VALUE",
+                    "Reported income must be a non-negative number.");
+        }
+    }
+
+    private String normalizeReportedIncomePeriod(String value) {
+        if (value == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_FACT_VALUE",
+                    "Income period must be MONTHLY or ANNUAL.");
+        }
+        return switch (value.trim().toUpperCase(Locale.ROOT)) {
+            case "MONTH", "MONTHLY", "PER MONTH" -> "MONTHLY";
+            case "YEAR", "YEARLY", "ANNUAL", "ANNUALLY", "PER YEAR", "PER ANNUM" -> "ANNUAL";
+            default -> throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_FACT_VALUE",
+                    "Income period must be MONTHLY or ANNUAL.");
+        };
+    }
+
+    private void saveCitizenClarificationMessage(SessionEntity session, CitizenFactEntity fact) {
+        ConversationMessageEntity message = new ConversationMessageEntity();
+        message.setSessionId(session.getId());
+        message.setSender("CITIZEN");
+        message.setModality("ACTION");
+        message.setLanguageCode(session.getPreferredLanguage());
+        message.setContent(switch (fact.getFactKey()) {
+            case ConversationFactCatalog.REPORTED_INCOME_PERIOD ->
+                    "Reported income period: " + ("MONTHLY".equals(fact.getFactValue()) ? "Monthly" : "Annual");
+            default -> fact.getFactValue();
+        });
+        messageRepo.save(message);
     }
 
     private JourneySpecDefinition loadSessionSpec(SessionEntity session) {
@@ -506,28 +731,77 @@ public class ConversationService {
             return;
         }
         CitizenFactEntity fact = opt.get();
-        // Never silently overwrite a citizen-CONFIRMED fact with an LLM extraction
-        if (fact.getState() == FactState.CONFIRMED && ef.proposedValue() != null && !ef.proposedValue().equalsIgnoreCase(fact.getFactValue())) {
-            String prevState = fact.getState().name();
-            fact.setState(FactState.CONFLICTING);
-            fact.setNotes("Conflict detected with new statement: " + ef.proposedValue());
-            factRepo.save(fact);
-            logFactEvent(sessionId, ef.factKey(), "CONFLICT_DETECTED", prevState, "CONFLICTING", fact.getFactValue(), ef.proposedValue(), "EXTRACTOR", ef.reason());
+        String existingValue = fact.getFactValue();
+        String proposedValue = ef.proposedValue();
+        boolean conflictingValue = proposedValue != null
+                && existingValue != null
+                && !proposedValue.equalsIgnoreCase(existingValue);
+
+        if (fact.getState() == FactState.CONFIRMED) {
+            if (ef.proposedState() == FactState.CONFLICTING || conflictingValue) {
+                markExtractedConflict(sessionId, fact, proposedValue, ef.reason());
+            }
             return;
         }
-        if (fact.getState() == FactState.UNOBSERVED || fact.getState() == FactState.CANDIDATE) {
-            String prevState = fact.getState().name();
-            String prevVal = fact.getFactValue();
-            if (ef.proposedValue() != null) {
-                fact.setFactValue(ef.proposedValue());
-            }
-            fact.setState(ef.proposedState() == FactState.CONFIRMED ? FactState.CANDIDATE : ef.proposedState());
-            fact.setUpdatedBy("EXTRACTOR");
-            fact.setNotes(ef.reason());
-            fact.setUpdatedAt(Instant.now());
-            factRepo.save(fact);
-            logFactEvent(sessionId, ef.factKey(), "EXTRACTED", prevState, fact.getState().name(), prevVal, ef.proposedValue(), "EXTRACTOR", ef.reason());
+
+        if (fact.getState() == FactState.UNSUPPORTED
+                || fact.getState() == FactState.NOT_APPLICABLE
+                || fact.getState() == FactState.CONFLICTING) {
+            return;
         }
+        if (ef.proposedState() == FactState.CONFLICTING || conflictingValue) {
+            markExtractedConflict(sessionId, fact, proposedValue, ef.reason());
+            return;
+        }
+
+        if (fact.getState() == FactState.CANDIDATE
+                && proposedValue != null
+                && proposedValue.equalsIgnoreCase(existingValue)
+                && ef.proposedState() == FactState.CANDIDATE) {
+            return;
+        }
+
+        String previousState = fact.getState().name();
+        if (proposedValue != null) {
+            fact.setFactValue(proposedValue);
+        }
+        fact.setState(ef.proposedState() == FactState.CONFIRMED ? FactState.CANDIDATE : ef.proposedState());
+        fact.setUpdatedBy("EXTRACTOR");
+        fact.setNotes(ef.reason());
+        fact.setUpdatedAt(Instant.now());
+        factRepo.save(fact);
+        logFactEvent(sessionId, ef.factKey(), "EXTRACTED", previousState, fact.getState().name(),
+                existingValue, proposedValue, "EXTRACTOR", ef.reason());
+    }
+
+    private void markExtractedConflict(
+            UUID sessionId,
+            CitizenFactEntity fact,
+            String proposedValue,
+            String reason
+    ) {
+        String previousState = fact.getState().name();
+        fact.setState(FactState.CONFLICTING);
+        fact.setUpdatedBy("EXTRACTOR");
+        String conflictDetail = proposedValue != null
+                ? "New conflicting value: " + proposedValue + ". "
+                : "";
+        fact.setNotes(conflictDetail + (reason != null && !reason.isBlank()
+                ? reason
+                : "A new statement conflicts with the stored candidate or citizen-confirmed value."));
+        fact.setUpdatedAt(Instant.now());
+        factRepo.save(fact);
+        logFactEvent(
+                sessionId,
+                fact.getFactKey(),
+                "CONFLICT_DETECTED",
+                previousState,
+                FactState.CONFLICTING.name(),
+                fact.getFactValue(),
+                proposedValue,
+                "EXTRACTOR",
+                fact.getNotes()
+        );
     }
 
     private void logFactEvent(UUID sessionId, String factKey, String eventType, String prevState, String newState, String prevVal, String newVal, String actor, String reason) {

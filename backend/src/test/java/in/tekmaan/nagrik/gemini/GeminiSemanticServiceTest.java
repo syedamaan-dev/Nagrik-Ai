@@ -1,7 +1,9 @@
 package in.tekmaan.nagrik.gemini;
 
 import in.tekmaan.nagrik.config.NagrikProperties;
+import in.tekmaan.nagrik.facts.ConversationFactCatalog;
 import in.tekmaan.nagrik.facts.FactState;
+import in.tekmaan.nagrik.facts.FactValueType;
 import in.tekmaan.nagrik.journey.JourneySpecDefinition;
 import in.tekmaan.nagrik.journey.SyntheticJourneyCatalog;
 import org.junit.jupiter.api.Test;
@@ -11,6 +13,9 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.ObjectMapper;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
@@ -39,6 +44,45 @@ class GeminiSemanticServiceTest {
         );
     }
 
+    private JourneySpecDefinition specWithReportedIncomeFacts() {
+        List<JourneySpecDefinition.FactDefinition> facts = new ArrayList<>(demoSpec.facts());
+        facts.add(new JourneySpecDefinition.FactDefinition(
+                "income_cert_after_cutoff",
+                "Income certificate after cutoff",
+                FactValueType.BOOLEAN,
+                true,
+                List.of("true", "false"),
+                "TEST_ONLY",
+                null,
+                null
+        ));
+        JourneySpecDefinition ePassSpec = new JourneySpecDefinition(
+                demoSpec.journeyKey(),
+                demoSpec.version(),
+                demoSpec.title(),
+                demoSpec.syntheticFixture(),
+                demoSpec.fixtureNotice(),
+                demoSpec.jurisdiction(),
+                demoSpec.department(),
+                demoSpec.academicYear(),
+                demoSpec.journeyType(),
+                demoSpec.publicationStatus(),
+                demoSpec.effectiveFrom(),
+                demoSpec.effectiveTo(),
+                demoSpec.lastVerifiedAt(),
+                demoSpec.previousVersionId(),
+                demoSpec.sources(),
+                facts,
+                demoSpec.workflowNodes(),
+                demoSpec.rules(),
+                demoSpec.requiredDocuments(),
+                demoSpec.sourceReferences(),
+                demoSpec.permittedNextActions(),
+                demoSpec.unsupportedConditions()
+        );
+        return ConversationFactCatalog.withSupplementalFacts(ePassSpec);
+    }
+
     @Test
     void fallsBackHonestlyWhenApiKeyIsMissing() {
         RestClient.Builder builder = RestClient.builder().baseUrl("https://generativelanguage.googleapis.com");
@@ -54,6 +98,56 @@ class GeminiSemanticServiceTest {
         assertTrue(res.notice().contains("GEMINI_API_KEY not configured"));
         assertTrue(res.facts().stream().anyMatch(f -> "service_type".equals(f.factKey()) && "INCOME_CERTIFICATE".equals(f.proposedValue())));
         assertTrue(res.facts().stream().noneMatch(f -> f.proposedState() == FactState.CONFIRMED));
+    }
+
+    @Test
+    void extractsIncomeAmountAndPeriodWithoutMakingEligibilityClaims() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://generativelanguage.googleapis.com");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        GeminiSemanticService service = new GeminiSemanticService(
+                propertiesWithKey("", "gemini-3.8-flash"), objectMapper, builder.build());
+        JourneySpecDefinition spec = specWithReportedIncomeFacts();
+
+        var english = service.extractCandidateFacts("MY INCOME IS ₹15,000 per month", spec);
+        var amount = english.facts().stream()
+                .filter(f -> ConversationFactCatalog.REPORTED_INCOME_AMOUNT.equals(f.factKey()))
+                .findFirst().orElseThrow();
+        var period = english.facts().stream()
+                .filter(f -> ConversationFactCatalog.REPORTED_INCOME_PERIOD.equals(f.factKey()))
+                .findFirst().orElseThrow();
+        assertEquals("15000", amount.proposedValue());
+        assertEquals(FactState.CANDIDATE, amount.proposedState());
+        assertEquals("MONTHLY", period.proposedValue());
+        assertEquals(FactState.CANDIDATE, period.proposedState());
+
+        var hinglish = service.extractCandidateFacts("Meri aamdani 15,000 rupaye mahine ki hai", spec);
+        assertTrue(hinglish.facts().stream().anyMatch(f ->
+                ConversationFactCatalog.REPORTED_INCOME_AMOUNT.equals(f.factKey())
+                        && "15000".equals(f.proposedValue())
+                        && f.proposedState() == FactState.CANDIDATE));
+        assertTrue(hinglish.facts().stream().anyMatch(f ->
+                ConversationFactCatalog.REPORTED_INCOME_PERIOD.equals(f.factKey())
+                        && "MONTHLY".equals(f.proposedValue())));
+
+        var hindi = service.extractCandidateFacts("मेरी आय 15,000 रुपये प्रति माह है", spec);
+        assertTrue(hindi.facts().stream().anyMatch(f ->
+                ConversationFactCatalog.REPORTED_INCOME_AMOUNT.equals(f.factKey())
+                        && "15000".equals(f.proposedValue())));
+        assertTrue(hindi.facts().stream().anyMatch(f ->
+                ConversationFactCatalog.REPORTED_INCOME_PERIOD.equals(f.factKey())
+                        && "MONTHLY".equals(f.proposedValue())));
+
+        var annual = service.extractCandidateFacts("My annual income is 18000", spec);
+        assertTrue(annual.facts().stream().anyMatch(f ->
+                ConversationFactCatalog.REPORTED_INCOME_PERIOD.equals(f.factKey())
+                        && "ANNUAL".equals(f.proposedValue())));
+
+        var conflict = service.extractCandidateFacts("My income is 15000 and salary 18000 per month", spec);
+        assertTrue(conflict.facts().stream().anyMatch(f ->
+                ConversationFactCatalog.REPORTED_INCOME_AMOUNT.equals(f.factKey())
+                        && f.proposedState() == FactState.CONFLICTING));
+        assertTrue(conflict.facts().stream().noneMatch(f -> f.proposedState() == FactState.CONFIRMED));
+        server.verify();
     }
 
     @Test

@@ -4,6 +4,21 @@
 
 html,
 body {
+  min-height: 100%;
   background-color: #f8fafc;
   color: #0f172a;
+}
+
+body {
+  overflow-x: hidden;
+}
+
+::selection {
+  background: #bfdbfe;
+  color: #0b1f3a;
+}
+
+:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
 }

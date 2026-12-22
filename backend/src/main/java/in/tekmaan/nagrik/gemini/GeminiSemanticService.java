@@ -41,8 +41,8 @@ public class GeminiSemanticService {
 
     public static final String DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com";
     public static final String DEFAULT_MODEL = "gemini-3.8-flash";
-    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
-    private static final Duration READ_TIMEOUT = Duration.ofSeconds(20);
+    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(3);
+    private static final Duration READ_TIMEOUT = Duration.ofSeconds(8);
 
     private static final Set<String> DEFAULT_FACT_KEYS = Set.of(
             "service_type", "application_mode", "income_source", "locality_type", "applicant_full_name"
@@ -430,6 +430,13 @@ public class GeminiSemanticService {
         }
         String t = utterance.toLowerCase(Locale.ROOT);
         List<ExtractedFact> facts = new ArrayList<>();
+        boolean hasReportedIncomeContextFacts = activeSpec != null
+                && activeSpec.facts().stream().anyMatch(f ->
+                "reported_income_amount".equals(f.factKey())
+                        || "reported_income_period".equals(f.factKey()));
+        if (hasReportedIncomeContextFacts) {
+            facts.addAll(extractReportedIncomeContext(utterance));
+        }
 
         // If a non-certificate generic pack is active, match ONLY its declared enum tokens
         if (activeSpec != null && !activeSpec.facts().isEmpty()
@@ -491,5 +498,75 @@ public class GeminiSemanticService {
         }
 
         return facts;
+    }
+
+    private List<ExtractedFact> extractReportedIncomeContext(String utterance) {
+        List<ExtractedFact> facts = new ArrayList<>();
+        List<String> amounts = new ArrayList<>();
+        String incomeAmountPattern = "(?iu)(?:income|salary|earnings?|aamdani|kamai|आय|वेतन|कमाई)"
+                + "\\s*(?:is|of|hai|है|:|=)?\\s*(?:₹|rs\\.?|rupees?|रुपये|रु\\.?)?\\s*"
+                + "([0-9][0-9,]*(?:\\.[0-9]+)?)";
+        String explicitCurrencyPattern = "(?iu)(?:₹|rs\\.?|rupees?|रुपये|रु\\.?)\\s*"
+                + "([0-9][0-9,]*(?:\\.[0-9]+)?)";
+        for (String pattern : List.of(incomeAmountPattern, explicitCurrencyPattern)) {
+            java.util.regex.Matcher matcher = java.util.regex.Pattern.compile(pattern).matcher(utterance);
+            while (matcher.find()) {
+                try {
+                    String normalized = new java.math.BigDecimal(matcher.group(1).replace(",", ""))
+                            .stripTrailingZeros().toPlainString();
+                    if (!amounts.contains(normalized)) {
+                        amounts.add(normalized);
+                    }
+                } catch (NumberFormatException ignored) {
+                    // Ignore malformed numeric matches rather than inventing a fact.
+                }
+            }
+        }
+        if (amounts.size() > 1) {
+            facts.add(new ExtractedFact(
+                    "reported_income_amount",
+                    null,
+                    FactState.CONFLICTING,
+                    "Multiple reported income amounts were stated in the same message."
+            ));
+        } else if (amounts.size() == 1) {
+            facts.add(new ExtractedFact(
+                    "reported_income_amount",
+                    amounts.getFirst(),
+                    FactState.CANDIDATE,
+                    "Explicit citizen-reported amount; not an official eligibility criterion."
+            ));
+        }
+
+        String lower = utterance.toLowerCase(Locale.ROOT);
+        boolean monthly = containsAny(lower, "per month", "a month", "monthly", "each month",
+                "mahine", "mahina", "maasik", "मासिक", "प्रतिमाह", "प्रति माह", "महीने");
+        boolean annual = containsAny(lower, "per year", "a year", "yearly", "annual", "annually", "per annum",
+                "saalana", "varshik", "सालाना", "वार्षिक", "प्रतिवर्ष", "प्रति वर्ष", "साल में");
+        if (monthly && annual) {
+            facts.add(new ExtractedFact(
+                    "reported_income_period",
+                    null,
+                    FactState.CONFLICTING,
+                    "Both monthly and annual income periods were stated."
+            ));
+        } else if (monthly || annual) {
+            facts.add(new ExtractedFact(
+                    "reported_income_period",
+                    monthly ? "MONTHLY" : "ANNUAL",
+                    FactState.CANDIDATE,
+                    "Explicit citizen-reported income period; not an official eligibility criterion."
+            ));
+        }
+        return facts;
+    }
+
+    private boolean containsAny(String text, String... phrases) {
+        for (String phrase : phrases) {
+            if (text.contains(phrase)) {
+                return true;
+            }
+        }
+        return false;
     }
 }

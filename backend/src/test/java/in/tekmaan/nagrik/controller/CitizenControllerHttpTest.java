@@ -1,5 +1,6 @@
 package in.tekmaan.nagrik.controller;
 
+import in.tekmaan.nagrik.facts.ConversationFactCatalog;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -77,9 +78,12 @@ class CitizenControllerHttpTest {
 
         JsonNode snap = objectMapper.readTree(snapRes.getResponse().getContentAsString());
         String serviceTypeFactId = findFactId(snap, "service_type");
-        String clarificationId = snap.path("openClarifications").get(0).path("id").asString();
         String caseId = snap.path("caseFile").path("id").asString();
         String caseRef = snap.path("caseFile").path("caseReference").asString();
+        String initialEvaluationId = snap.path("latestImpact").path("id").asString();
+        mvc.perform(get("/api/v1/sessions/" + sessionId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.latestImpact.id").value(initialEvaluationId));
 
         // 3. Submit text turn via canonical /api/v1/text/turn
         mvc.perform(post("/api/v1/text/turn")
@@ -110,11 +114,21 @@ class CitizenControllerHttpTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_FACT_VALUE"));
 
-        // 6. Answer clarification by ID
+        // 6. Answer a clarification that is still open after the preceding fact updates
+        MvcResult currentSnapRes = mvc.perform(get("/api/v1/sessions/" + sessionId))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode openClarification = objectMapper.readTree(currentSnapRes.getResponse().getContentAsString())
+                .path("openClarifications").get(0);
+        String clarificationId = openClarification.path("id").asString();
+        String clarificationFactKey = openClarification.path("factKey").asString();
+        String clarificationAnswer = objectMapper.readTree(openClarification.path("optionsJson").asString())
+                .get(0).asString();
         mvc.perform(post("/api/v1/clarifications/" + clarificationId + "/answer")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"answerValue\":\"RESIDENCE_CERTIFICATE\"}"))
+                        .content("{\"answerValue\":\"" + clarificationAnswer + "\"}"))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.updatedFact.factKey").value(clarificationFactKey))
                 .andExpect(jsonPath("$.updatedFact.state").value("CONFIRMED"));
 
         // 7. Stateless journey evaluation
@@ -168,6 +182,62 @@ class CitizenControllerHttpTest {
         MvcResult afterRes = mvc.perform(get("/api/v1/sessions/" + sessionId)).andReturn();
         JsonNode after = objectMapper.readTree(afterRes.getResponse().getContentAsString());
         assertTrue(after.path("factEvents").size() >= 2);
+    }
+
+    @Test
+    void reportedIncomeIsClarifiedAsContextAndDoesNotChangeOfficialJigRules() throws Exception {
+        MockMvc mvc = mockMvc();
+        MvcResult createRes = mvc.perform(post("/api/v1/sessions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"preferredLanguage\":\"en-IN\",\"channel\":\"WEB_TEXT\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String sessionId = objectMapper.readTree(createRes.getResponse().getContentAsString())
+                .path("id").asString();
+
+        mvc.perform(post("/api/v1/text/turn")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sessionId\":\"" + sessionId
+                                + "\",\"text\":\"My income is 15000\",\"languageCode\":\"en-IN\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.impactEvaluation.decisionStatus").value("STOPPED_AND_REFERRED"));
+
+        MvcResult snapshotRes = mvc.perform(get("/api/v1/sessions/" + sessionId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.openClarifications", hasSize(greaterThanOrEqualTo(1))))
+                .andReturn();
+        JsonNode snapshot = objectMapper.readTree(snapshotRes.getResponse().getContentAsString());
+        JsonNode amountFact = null;
+        JsonNode periodClarification = null;
+        for (JsonNode fact : snapshot.path("facts")) {
+            if (ConversationFactCatalog.REPORTED_INCOME_AMOUNT.equals(fact.path("factKey").asString())) {
+                amountFact = fact;
+            }
+        }
+        for (JsonNode clarification : snapshot.path("openClarifications")) {
+            if (ConversationFactCatalog.REPORTED_INCOME_PERIOD.equals(clarification.path("factKey").asString())) {
+                periodClarification = clarification;
+            }
+        }
+        assertNotNull(amountFact);
+        assertEquals("15000", amountFact.path("factValue").asString());
+        assertEquals("CANDIDATE", amountFact.path("state").asString());
+        assertNotNull(periodClarification);
+        assertTrue(periodClarification.path("impactSummary").asString().contains("not an official eligibility rule"));
+
+        mvc.perform(post("/api/v1/clarifications/" + periodClarification.path("id").asString() + "/answer")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"answerValue\":\"MONTHLY\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.updatedFact.factKey").value(ConversationFactCatalog.REPORTED_INCOME_PERIOD))
+                .andExpect(jsonPath("$.updatedFact.factValue").value("MONTHLY"))
+                .andExpect(jsonPath("$.updatedFact.state").value("CONFIRMED"))
+                .andExpect(jsonPath("$.impactEvaluation.decisionStatus").value("STOPPED_AND_REFERRED"));
+
+        mvc.perform(get("/api/v1/sessions/" + sessionId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.facts[?(@.factKey == 'reported_income_amount')].state").value(hasItem("CONFIRMED")))
+                .andExpect(jsonPath("$.latestImpactEvaluation.decisionStatus").value("STOPPED_AND_REFERRED"));
     }
 
     @Test

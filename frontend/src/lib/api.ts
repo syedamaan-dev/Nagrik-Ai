@@ -79,12 +79,16 @@ export const nagrikApi = {
       body: JSON.stringify({ value, state, reason }),
     }),
 
-  answerClarification: (sessionId: string, factKey: string, answerValue: string) =>
-    request<{ updatedFact: CitizenFact; impactEvaluation: ImpactEvaluationResult }>(
-      `/sessions/${sessionId}/clarifications/answer`,
+  answerClarification: (clarificationId: string, answerValue: string) =>
+    request<{
+      clarificationId: string;
+      updatedFact: CitizenFact;
+      impactEvaluation: ImpactEvaluationResult;
+    }>(
+      `/clarifications/${clarificationId}/answer`,
       {
         method: "POST",
-        body: JSON.stringify({ factKey, answerValue }),
+        body: JSON.stringify({ answerValue }),
       }
     ),
 

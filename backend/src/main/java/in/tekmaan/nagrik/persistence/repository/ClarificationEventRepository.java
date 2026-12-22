@@ -43,10 +43,13 @@ public class ClarificationEventRepository {
         } else if (findById(e.getId()).isPresent()) {
             jdbc.sql("""
                     UPDATE clarification_events
-                    SET status = ?, citizen_response = ?, answered_at = ?
+                    SET impact_evaluation_id = ?, fact_key = ?, question_text = ?, options_json = ?,
+                        impact_summary = ?, status = ?, citizen_response = ?, asked_at = ?, answered_at = ?
                     WHERE id = ?
                     """)
-                    .params(e.getStatus(), e.getCitizenResponse(), toTimestamp(e.getAnsweredAt()), toUuid(e.getId()))
+                    .params(toUuid(e.getImpactEvaluationId()), e.getFactKey(), e.getQuestionText(),
+                            e.getOptionsJson(), e.getImpactSummary(), e.getStatus(), e.getCitizenResponse(),
+                            toTimestamp(e.getAskedAt()), toTimestamp(e.getAnsweredAt()), toUuid(e.getId()))
                     .update();
         } else {
             if (e.getAskedAt() == null) e.setAskedAt(Instant.now());

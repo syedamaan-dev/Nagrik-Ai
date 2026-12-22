@@ -108,8 +108,7 @@ export default function CitizenJourneyPage() {
   const loadSnapshot = useCallback(async (sessionId: string) => {
     const snap = await nagrikApi.getSnapshot(sessionId);
     setSnapshot(snap);
-    const evalRes = await nagrikApi.evaluateImpact(sessionId);
-    setLatestEval(evalRes);
+    setLatestEval(snap.latestImpactEvaluation ?? null);
   }, []);
 
   const startNewSession = useCallback(async () => {
@@ -246,7 +245,7 @@ export default function CitizenJourneyPage() {
   };
 
   const handleAnswerClarification = async (
-    factKey: string,
+    clarificationId: string,
     optionValue: string
   ) => {
     if (!snapshot || loading) return;
@@ -254,8 +253,7 @@ export default function CitizenJourneyPage() {
     setError(null);
     try {
       const res = await nagrikApi.answerClarification(
-        snapshot.session.id,
-        factKey,
+        clarificationId,
         optionValue
       );
       setLatestEval(res.impactEvaluation);
@@ -353,23 +351,24 @@ export default function CitizenJourneyPage() {
         </div>
       </div>
 
-      {/* DEVELOPMENT ONLY Synthetic Demo Scenarios */}
-      <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5">
-        <span className="text-[10px] font-bold uppercase tracking-wide text-amber-900">
-          Development Only — Try JIG Scenario:
-        </span>
-        {DEMO_SCENARIOS.map((sc) => (
-          <button
-            key={sc.label}
-            type="button"
-            disabled={!snapshot || loading}
-            onClick={() => void handleRunScenario(sc.text)}
-            className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-900 transition hover:bg-amber-100 disabled:opacity-50"
-          >
-            {sc.label}
-          </button>
-        ))}
-      </div>
+      {process.env.NODE_ENV !== "production" && (
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5">
+          <span className="text-[10px] font-bold uppercase tracking-wide text-amber-900">
+            Development Only — Try JIG Scenario:
+          </span>
+          {DEMO_SCENARIOS.map((sc) => (
+            <button
+              key={sc.label}
+              type="button"
+              disabled={!snapshot || loading}
+              onClick={() => void handleRunScenario(sc.text)}
+              className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-900 transition hover:bg-amber-100 disabled:opacity-50"
+            >
+              {sc.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {error && (
         <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-900">
@@ -437,37 +436,41 @@ export default function CitizenJourneyPage() {
             ))}
           </div>
 
-          {/* Minimum Clarification Prompt Box */}
-          {latestEval?.minimumClarification && (
-            <div className="mx-4 mb-3 rounded-xl border border-blue-200 bg-blue-50 p-3.5">
-              <div className="text-[11px] font-bold uppercase tracking-wide text-nagrik-blue">
-                Outcome-Aware Clarification (Minimum Needed)
+          {snapshot?.openClarifications.map((clarification) => {
+            const options = parsedOptions(clarification.optionsJson);
+            return (
+              <div
+                key={clarification.id}
+                className="mx-4 mb-3 rounded-xl border border-blue-200 bg-blue-50 p-3.5"
+              >
+                <div className="text-[11px] font-bold uppercase tracking-wide text-nagrik-blue">
+                  Clarification needed
+                </div>
+                <p className="mt-1 text-sm font-semibold text-slate-900">
+                  {clarification.questionText}
+                </p>
+                {clarification.impactSummary && (
+                  <p className="mt-0.5 text-xs text-slate-600">
+                    {clarification.impactSummary}
+                  </p>
+                )}
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  {options.map((option) => (
+                    <button
+                      key={option}
+                      disabled={loading}
+                      onClick={() =>
+                        void handleAnswerClarification(clarification.id, option)
+                      }
+                      className="rounded-lg bg-nagrik-blue px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-nagrik-navy disabled:opacity-50"
+                    >
+                      {option}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <p className="mt-1 text-sm font-semibold text-slate-900">
-                {latestEval.minimumClarification.questionText}
-              </p>
-              <p className="mt-0.5 text-xs text-slate-600">
-                {latestEval.minimumClarification.impactSummary}
-              </p>
-              <div className="mt-2.5 flex flex-wrap gap-2">
-                {latestEval.minimumClarification.options.map((opt) => (
-                  <button
-                    key={opt}
-                    disabled={loading}
-                    onClick={() =>
-                      void handleAnswerClarification(
-                        latestEval.minimumClarification!.factKey,
-                        opt
-                      )
-                    }
-                    className="rounded-lg bg-nagrik-blue px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-nagrik-navy disabled:opacity-50"
-                  >
-                    {opt}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+            );
+          })}
 
           {/* Input Bar */}
           <div className="border-t border-slate-200 p-3">
@@ -573,6 +576,11 @@ export default function CitizenJourneyPage() {
                         {fact.factValue || "—"}
                       </span>
                     </div>
+                    {fact.notes && (
+                      <p className="mt-1 text-[10px] leading-relaxed text-slate-600">
+                        {fact.notes}
+                      </p>
+                    )}
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {options.length > 0 ? (
                         options.map((opt) => (
@@ -835,10 +843,11 @@ export default function CitizenJourneyPage() {
                       )
                     )}
                   </ul>
-                  <p className="text-[11px] text-amber-800">
-                    Note: Synthetic demo checklist — replace with EY-approved
-                    service pack for official preparation.
-                  </p>
+                  {latestEval?.syntheticPack && (
+                    <p className="text-[11px] text-amber-800">
+                      Synthetic demo checklist — not for official preparation.
+                    </p>
+                  )}
                 </div>
               )}
 

@@ -4,7 +4,6 @@ import in.tekmaan.nagrik.cases.CaseFileService;
 import in.tekmaan.nagrik.conversation.ConversationService;
 import in.tekmaan.nagrik.dto.ApiDtos;
 import in.tekmaan.nagrik.exception.ResourceNotFoundException;
-import in.tekmaan.nagrik.facts.FactState;
 import in.tekmaan.nagrik.journey.ImpactEvaluationResult;
 import in.tekmaan.nagrik.knowledge.KnowledgeService;
 import in.tekmaan.nagrik.persistence.entity.*;
@@ -81,6 +80,7 @@ public class CitizenController {
         snapshot.put("factEvents", factEventRepo.findBySessionIdOrderByCreatedAtAsc(sessionId));
         snapshot.put("workflowNodes", workflowRepo.findBySessionIdOrderBySequenceOrderAsc(sessionId));
         snapshot.put("latestImpact", impactRepo.findTopBySessionIdOrderByEvaluatedAtDesc(sessionId).orElse(null));
+        snapshot.put("latestImpactEvaluation", conversationService.evaluateCurrentImpact(session));
         snapshot.put("openClarifications", clarificationRepo.findBySessionIdAndStatus(sessionId, "OPEN"));
         snapshot.put("caseFile", caseFileService.findBySession(sessionId).orElse(null));
         return snapshot;
@@ -140,14 +140,8 @@ public class CitizenController {
             @PathVariable UUID sessionId,
             @Valid @RequestBody ApiDtos.ClarificationAnswerRequest req
     ) {
-        CitizenFactEntity updated = conversationService.updateFact(
-                sessionId, req.factKey(), req.answerValue(), FactState.CONFIRMED, "CITIZEN",
-                req.reason() != null ? req.reason() : "Answered JIG clarification prompt"
-        );
-        SessionEntity session = conversationService.getSession(sessionId);
-        return Map.of(
-                "updatedFact", updated,
-                "impactEvaluation", conversationService.runEvaluationResponse(session, "CLARIFICATION_ANSWERED")
+        return conversationService.answerClarification(
+                sessionId, req.factKey(), req.answerValue(), req.reason()
         );
     }
 
